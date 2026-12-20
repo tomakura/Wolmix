@@ -14,6 +14,10 @@ final class MixStrip: @unchecked Sendable {
     private let step: Float
     let rate: Double
     let master: Bool
+    private let equalizer: LoudnessEqualizer
+    private let compensation: LoudnessCompensator
+    private let normalize = Atomic(false)
+    private let graphicEnabled = Atomic(false)
     let graphic: EQProcessor
     let correction: AutoEQProcessor
     let manual: ManualEQProcessor
@@ -27,6 +31,10 @@ final class MixStrip: @unchecked Sendable {
         self.rate = rate
         self.master = master
         step = 1 / Float(rate * 0.005)
+        var settings = LoudnessEqualizerSettings()
+        settings.enabled = true
+        equalizer = LoudnessEqualizer(settings: settings, sampleRate: Float(rate))
+        compensation = LoudnessCompensator(sampleRate: rate)
         graphic = EQProcessor(sampleRate: rate)
         correction = AutoEQProcessor(sampleRate: rate)
         manual = ManualEQProcessor(sampleRate: rate)
@@ -40,7 +48,10 @@ final class MixStrip: @unchecked Sendable {
 
     func update(gain: Float, bypassed: Bool, eq: EQSettings = .flat, auto: AutoEQProfile? = nil,
                 usePreamp: Bool = true, profile: AutoEQProfile?, plugins: [PluginSlot]) {
-        if graphic.currentSettings != eq { graphic.updateSettings(eq) }
+        if graphic.currentSettings != eq {
+            graphic.updateSettings(eq)
+            graphicEnabled.store(eq.isEnabled && eq.bandGains.contains { $0 != 0 }, ordering: .releasing)
+        }
         if correction.currentProfile != auto { correction.updateProfile(auto) }
         if preamp != usePreamp { correction.setPreampEnabled(usePreamp); preamp = usePreamp }
         if curve != profile { manual.updateProfile(profile); curve = profile }
@@ -52,11 +63,25 @@ final class MixStrip: @unchecked Sendable {
         target.store(gain.isFinite ? max(0, gain) : 0, ordering: .releasing)
     }
 
+    func loudness(normalize: Bool, listeningLevel: Float?) {
+        self.normalize.store(normalize, ordering: .releasing)
+        if let listeningLevel { compensation.updateForVolume(listeningLevel) }
+        else { compensation.setEnabled(false) }
+    }
+
     func render(_ ptr: UnsafeMutablePointer<Float>, frames: Int) {
         guard frames > 0 else { return }
         if !bypass.load(ordering: .acquiring) {
             if master { correction.process(input: ptr, output: ptr, frameCount: frames) }
-            else { graphic.process(input: ptr, output: ptr, frameCount: frames) }
+            else {
+                if normalize.load(ordering: .acquiring) {
+                    equalizer.process(input: ptr, output: ptr, frameCount: frames, channelCount: 2)
+                }
+                if graphicEnabled.load(ordering: .acquiring) {
+                    graphic.process(input: ptr, output: ptr, frameCount: frames)
+                }
+                if compensation.isEnabled { compensation.process(input: ptr, output: ptr, frameCount: frames) }
+            }
             manual.process(input: ptr, output: ptr, frameCount: frames)
             effects.process(ptr, frames: frames)
         }
@@ -145,6 +170,9 @@ final class MixGraph {
                     edge.strip.update(gain: mix.mutes[key] == true ? 0 : gain, bypassed: bypass,
                                       eq: mix.curves[key] ?? .flat, profile: mix.appManual?[key],
                                       plugins: mix.appEffects?[key] ?? [])
+                    let level = (monitor.volumes[device.id] ?? 1) * (mix.volumes[key] ?? 1)
+                    edge.strip.loudness(normalize: store.appSettings.loudnessEqualizationEnabled,
+                                        listeningLevel: store.appSettings.loudnessCompensationEnabled ? level : nil)
                     edges[id] = edge
                     feeds[id, default: []].append(edge.feed)
                 }

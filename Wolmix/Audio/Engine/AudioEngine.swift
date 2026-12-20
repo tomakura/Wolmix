@@ -405,9 +405,9 @@ final class AudioEngine {
             realMonitor.inputPriorityOrder = { [weak self] in
                 self?.settingsManager.inputDevicePriorityOrder ?? []
             }
-            realMonitor.onBTDeviceSampleRateChanged = { [weak self] uid, newRate in
+            realMonitor.onOutputSampleRateChanged = { [weak self] uid, newRate in
                 Task { @MainActor [weak self] in
-                    await self?.handleBTDeviceSampleRateChanged(uid: uid, newRate: newRate)
+                    await self?.handleOutputSampleRateChanged(uid: uid, newRate: newRate)
                 }
             }
         }
@@ -878,12 +878,14 @@ final class AudioEngine {
     }
 
     func setLoudnessCompensationEnabled(_ enabled: Bool) {
+        defer { refreshMixGraph() }
         for tap in taps.values {
             tap.updateLoudnessCompensation(volume: effectiveLoudnessVolume(for: tap), enabled: enabled)
         }
     }
 
     func setLoudnessEqualizationEnabled(_ enabled: Bool) {
+        defer { refreshMixGraph() }
         var settings = LoudnessEqualizerSettings()
         settings.enabled = enabled
         for tap in taps.values {
@@ -2037,8 +2039,9 @@ final class AudioEngine {
     /// Recreates the aggregate at the device's new rate for every tap on a BT output that changed
     /// sample rate (A2DP↔SCO), so each tap's IOProc re-rates to match. Falls back to a full tap
     /// recreate if the in-controller recreation throws.
-    private func handleBTDeviceSampleRateChanged(uid: String, newRate: Double) async {
-        logger.info("[RATE] BT output \(uid, privacy: .public) → \(newRate, format: .fixed(precision: 0)) Hz — recreating affected taps (clean dip)")
+    private func handleOutputSampleRateChanged(uid: String, newRate: Double) async {
+        defer { refreshMixGraph() }
+        logger.info("[RATE] Output \(uid, privacy: .public) → \(newRate, format: .fixed(precision: 0)) Hz — recreating affected taps (clean dip)")
         let affected = taps.filter { $0.value.currentDeviceUIDs.contains(uid) }
         for (pid, tap) in affected {
             do {

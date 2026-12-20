@@ -62,9 +62,9 @@ final class AudioDeviceMonitor: AudioDeviceProviding {
     /// Called when a BT output device crosses the A2DP ↔ SCO/HFP sample-rate boundary (44.1 kHz).
     /// Off-protocol (on the concrete monitor) — wired via the `as? AudioDeviceMonitor` cast, like the
     /// priority-order closures; no-ops under a non-AudioDeviceMonitor provider.
-    var onBTDeviceSampleRateChanged: ((_ uid: String, _ newRate: Double) -> Void)?
+    var onOutputSampleRateChanged: ((_ uid: String, _ newRate: Double) -> Void)?
 
-    /// Listeners for kAudioDevicePropertyNominalSampleRate changes on BT output devices (A2DP↔SCO).
+    /// Listeners for kAudioDevicePropertyNominalSampleRate changes on all output devices (A2DP↔SCO).
     @ObservationIgnored private var sampleRateListeners: [AudioDeviceID: AudioObjectPropertyListenerBlock] = [:]
     @ObservationIgnored private var lastKnownSampleRates: [AudioDeviceID: Double] = [:]
     @ObservationIgnored private var sampleRateDebounce: [AudioDeviceID: Task<Void, Never>] = [:]
@@ -218,8 +218,8 @@ final class AudioDeviceMonitor: AudioDeviceProviding {
             inputDevicesByID = Dictionary(uniqueKeysWithValues: inputDevices.map { ($0.id, $0) })
 
             syncDataSourceListeners(outputDeviceIDs: outputDeviceList.map(\.id))
-            let btOutputIDs = Set(outputDeviceList.filter { $0.id.isBluetoothDevice() }.map(\.id))
-            syncSampleRateListeners(btOutputDeviceIDs: btOutputIDs)
+            let outputIDs = Set(outputDeviceList.map(\.id))
+            syncSampleRateListeners(outputDeviceIDs: outputIDs)
 
         } catch {
             logger.error("Failed to refresh device list: \(error.localizedDescription)")
@@ -278,19 +278,19 @@ final class AudioDeviceMonitor: AudioDeviceProviding {
         }
     }
 
-    // MARK: - Bluetooth Sample-Rate Listeners (A2DP ↔ SCO/HFP)
+    // MARK: - Output Sample-Rate Listeners
 
-    /// Installs/removes kAudioDevicePropertyNominalSampleRate listeners on BT output devices so
+    /// Installs/removes kAudioDevicePropertyNominalSampleRate listeners on all output devices so
     /// A2DP ↔ SCO/HFP mode switches (which keep the same AudioObjectID, only changing the nominal
     /// rate) trigger tap re-evaluation.
-    private func syncSampleRateListeners(btOutputDeviceIDs: Set<AudioDeviceID>) {
+    private func syncSampleRateListeners(outputDeviceIDs: Set<AudioDeviceID>) {
         let currentIDs = Set(sampleRateListeners.keys)
 
-        for deviceID in currentIDs.subtracting(btOutputDeviceIDs) {
+        for deviceID in currentIDs.subtracting(outputDeviceIDs) {
             removeSampleRateListener(for: deviceID)
         }
 
-        for deviceID in btOutputDeviceIDs.subtracting(currentIDs) {
+        for deviceID in outputDeviceIDs.subtracting(currentIDs) {
             guard let uid = devicesByID[deviceID]?.uid else { continue }
             var address = AudioObjectPropertyAddress(
                 mSelector: kAudioDevicePropertyNominalSampleRate,
@@ -307,7 +307,7 @@ final class AudioDeviceMonitor: AudioDeviceProviding {
                 sampleRateListeners[deviceID] = block
                 lastKnownSampleRates[deviceID] = (try? deviceID.readNominalSampleRate()) ?? 0
             } else {
-                logger.warning("Failed to add sample rate listener for BT device \(deviceID): \(status)")
+                logger.warning("Failed to add sample rate listener for output device \(deviceID): \(status)")
             }
         }
     }
@@ -334,8 +334,8 @@ final class AudioDeviceMonitor: AudioDeviceProviding {
         guard Self.isMeaningfulRateChange(oldRate: oldRate, newRate: newRate) else { return }
         lastKnownSampleRates[deviceID] = newRate
 
-        logger.info("[RATE] BT device \(uid, privacy: .public) \(oldRate, format: .fixed(precision: 0)) → \(newRate, format: .fixed(precision: 0)) Hz (call mode: \(newRate < 44_100))")
-        onBTDeviceSampleRateChanged?(uid, newRate)
+        logger.info("[RATE] output device \(uid, privacy: .public) \(oldRate, format: .fixed(precision: 0)) → \(newRate, format: .fixed(precision: 0)) Hz (call mode: \(newRate < 44_100))")
+        onOutputSampleRateChanged?(uid, newRate)
     }
 
     private func removeSampleRateListener(for deviceID: AudioDeviceID) {
@@ -351,7 +351,7 @@ final class AudioDeviceMonitor: AudioDeviceProviding {
         )
         let status = AudioObjectRemovePropertyListenerBlock(deviceID, &address, .main, block)
         if status != noErr && status != OSStatus(kAudioHardwareBadObjectError) {
-            logger.warning("Failed to remove sample rate listener for BT device \(deviceID): \(status)")
+            logger.warning("Failed to remove sample rate listener for output device \(deviceID): \(status)")
         }
     }
 
