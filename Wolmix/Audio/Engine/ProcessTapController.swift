@@ -28,7 +28,7 @@ final class ProcessTapController: ProcessTapControlling {
     private let writingBusFeeds = Atomic(false)
 
     func setBusFeeds(_ feeds: [BusFeed]) {
-        busFeeds.publish(feeds)
+        busFeeds.publish(suspendedBus ? [] : feeds)
     }
 
     let app: AudioApp
@@ -62,7 +62,11 @@ final class ProcessTapController: ProcessTapControlling {
     private nonisolated(unsafe) var _secondaryCurrentVolume: Float = 1.0
     /// Emergency silence flag - zeroes output immediately (used during destructive device switch)
     /// Unlike _isMuted, this bypasses all processing including VU metering
-    private nonisolated(unsafe) var _forceSilence: Bool = false
+    private let silence = Atomic(false)
+    private var _forceSilence: Bool {
+        get { silence.load(ordering: .acquiring) }
+        set { silence.store(newValue, ordering: .releasing) }
+    }
     /// User-controlled mute - still tracks VU levels but outputs silence
     private nonisolated(unsafe) var _isMuted: Bool = false
     // Device volume compensation removed — was dead code (always 1.0).
@@ -90,8 +94,18 @@ final class ProcessTapController: ProcessTapControlling {
     /// The callback compares against these to determine primary/secondary role.
     /// After promotion, _primaryCallbackID is reassigned so the promoted callback
     /// seamlessly switches to primary-role behavior on its next invocation.
-    private nonisolated(unsafe) var _primaryCallbackID: UInt32 = 0
-    private nonisolated(unsafe) var _secondaryCallbackID: UInt32 = 0
+    // The main actor is the sole writer. Both roles are read in one HAL snapshot.
+    private let roles = Atomic<UInt64>(0)
+    private var _primaryCallbackID: UInt32 {
+        get { UInt32(truncatingIfNeeded: roles.load(ordering: .relaxed)) }
+        set { roles.store(UInt64(_secondaryCallbackID) << 32 | UInt64(newValue), ordering: .releasing) }
+    }
+    private var _secondaryCallbackID: UInt32 {
+        get { UInt32(roles.load(ordering: .relaxed) >> 32) }
+        set { roles.store(UInt64(newValue) << 32 | UInt64(_primaryCallbackID), ordering: .releasing) }
+    }
+    private var routeEpoch = 0
+    private var suspendedBus = false
     /// Monotonic counter for unique callback IDs. Only written from main thread.
     private var nextCallbackID: UInt32 = 0
 
@@ -473,29 +487,7 @@ final class ProcessTapController: ProcessTapControlling {
         guard let flagsArray = Self.inputStreamUsageFlags(inputCount: inputCount, outputCount: outputCount) else { return }
         let usedInputStreams = flagsArray.reduce(0) { $0 + Int($1) }
 
-        // AudioHardwareIOProcStreamUsage is a variable-length C struct:
-        //   { void* mIOProc; UInt32 mNumberStreams; UInt32 mStreamIsOn[mNumberStreams]; }
-        let headerSize = MemoryLayout<UnsafeMutableRawPointer>.size + MemoryLayout<UInt32>.size
-        let totalSize = headerSize + inputCount * MemoryLayout<UInt32>.size
-        let raw = UnsafeMutableRawPointer.allocate(
-            byteCount: totalSize,
-            alignment: MemoryLayout<UnsafeMutableRawPointer>.alignment
-        )
-        defer { raw.deallocate() }
-
-        raw.storeBytes(of: unsafeBitCast(procID, to: UnsafeMutableRawPointer.self), as: UnsafeMutableRawPointer.self)
-        raw.storeBytes(of: UInt32(inputCount), toByteOffset: MemoryLayout<UnsafeMutableRawPointer>.size, as: UInt32.self)
-        let flags = raw.advanced(by: headerSize)
-        for (i, isUsed) in flagsArray.enumerated() {
-            flags.advanced(by: i * MemoryLayout<UInt32>.size).storeBytes(of: isUsed, as: UInt32.self)
-        }
-
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyIOProcStreamUsage,
-            mScope: kAudioObjectPropertyScopeInput,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        let err = AudioObjectSetPropertyData(aggregateID, &address, 0, nil, UInt32(totalSize), raw)
+        let err = aggregateID.setInputUsage(flagsArray, for: procID)
         if err == noErr {
             logger.info("Disabled \(inputCount - usedInputStreams) hardware input stream(s); kept \(usedInputStreams) tap stream(s)")
         } else {
@@ -729,7 +721,22 @@ final class ProcessTapController: ProcessTapControlling {
             return
         }
 
+        routeEpoch &+= 1
+        let epoch = routeEpoch
+        crossfadeTask?.cancel()
+        suspendedBus = false
         guard newDeviceUIDs != currentDeviceUIDs else { return }
+        let previous = busFeeds.snapshot
+        if previous != nil {
+            suspendedBus = true
+            busFeeds.publish([])
+        }
+        defer {
+            if epoch == routeEpoch {
+                suspendedBus = false
+                if currentDeviceUIDs != newDeviceUIDs, let previous { busFeeds.publish(previous) }
+            }
+        }
 
         let startTime = CFAbsoluteTimeGetCurrent()
         logger.info("[UPDATE] Switching \(self.app.name) to \(newDeviceUIDs.count) device(s)\(sourceDeviceDead ? " (source dead)" : "")")
@@ -765,6 +772,7 @@ final class ProcessTapController: ProcessTapControlling {
             crossfadeTask = nil
         }
 
+        guard epoch == routeEpoch, activated else { throw CancellationError() }
         targetDeviceUIDs = newDeviceUIDs
         currentDeviceUIDs = newDeviceUIDs
 
@@ -860,8 +868,8 @@ final class ProcessTapController: ProcessTapControlling {
         logger.debug("Invalidating tap for \(self.app.name)")
 
         crossfadeState.complete()
-        _primaryCallbackID = 0
-        _secondaryCallbackID = 0
+        routeEpoch &+= 1
+        roles.store(0, ordering: .releasing)
 
         return true
     }
@@ -1133,9 +1141,7 @@ final class ProcessTapController: ProcessTapControlling {
         // The barrier ensures the HAL I/O thread sees the updated EQ processors,
         // volume, ramp coefficient, and stereo channels BEFORE it sees the new
         // _primaryCallbackID and switches to primary-role behavior.
-        OSMemoryBarrier()  // Flush all prior state stores before publishing new role
-        _primaryCallbackID = _secondaryCallbackID
-        _secondaryCallbackID = 0
+        roles.store(UInt64(_secondaryCallbackID), ordering: .releasing)
 
         // CrossfadeState reset is handled by the caller (performCrossfadeSwitch calls complete())
     }
@@ -1146,11 +1152,11 @@ final class ProcessTapController: ProcessTapControlling {
     private func performDestructiveDeviceSwitch(to primaryDeviceUID: String, allDeviceUIDs: [String]? = nil, sourceAlreadySilent: Bool = false) async throws {
         let deviceUIDs = allDeviceUIDs ?? [primaryDeviceUID]
         let originalVolume = _volume
+        let epoch = routeEpoch
 
         _forceSilence = true
-        OSMemoryBarrier()
         // LIFE-011: Ensure _forceSilence is always cleared, even if switch throws
-        defer { _forceSilence = false; OSMemoryBarrier() }
+        defer { _forceSilence = false }
         logger.info("[SWITCH-DESTROY] Enabled _forceSilence=true (sourceAlreadySilent=\(sourceAlreadySilent))")
 
         if !sourceAlreadySilent {
@@ -1158,7 +1164,11 @@ final class ProcessTapController: ProcessTapControlling {
             try await Task.sleep(for: .milliseconds(100))
         }
 
+        guard activated, epoch == routeEpoch else { throw CancellationError() }
         try performDeviceSwitch(to: deviceUIDs)
+        // Output buses perform their own gain ramp. The route owner republishes
+        // feeds after the switch, so no callback can render into the old route.
+        if busFeeds.snapshot != nil { return }
 
         _primaryCurrentVolume = 0
         _volume = 0
@@ -1225,7 +1235,6 @@ final class ProcessTapController: ProcessTapControlling {
             throw error
         }
         nextCallbackID += 1
-        _primaryCallbackID = nextCallbackID
         let switchCallbackID = nextCallbackID
         err = AudioDeviceCreateIOProcIDWithBlock(&newResources.deviceProcID, newResources.aggregateDeviceID, queue) { @Sendable [weak self] _, inInputData, _, outOutputData, _ in
             guard let self else {
@@ -1251,6 +1260,8 @@ final class ProcessTapController: ProcessTapControlling {
             throw CrossfadeError.tapCreationFailed(err)
         }
 
+        // Publish only after AudioDeviceStart succeeds. Failed switches keep the old callback live.
+        _primaryCallbackID = switchCallbackID
         // Destroy old resources, adopt new
         primaryResources.destroy()
         primaryResources = newResources
@@ -1512,8 +1523,9 @@ final class ProcessTapController: ProcessTapControlling {
         _lastRenderHostTime = mach_absolute_time()
         _hasRenderedAudio = true
 
-        let isPrimary = (callbackID == _primaryCallbackID)
-        let isSecondary = !isPrimary && (callbackID == _secondaryCallbackID)
+        let snapshot = roles.load(ordering: .acquiring)
+        let isPrimary = callbackID == UInt32(truncatingIfNeeded: snapshot)
+        let isSecondary = !isPrimary && callbackID == UInt32(snapshot >> 32)
 
         let outputBuffers = UnsafeMutableAudioBufferListPointer(outputBufferList)
 
@@ -1533,7 +1545,7 @@ final class ProcessTapController: ProcessTapControlling {
 
         // Force silence — primary only. During destructive device switch,
         // _forceSilence is set before the old IO proc is torn down.
-        if isPrimary && _forceSilence {
+        if isPrimary && silence.load(ordering: .acquiring) {
             for buf in outputBuffers {
                 if let data = buf.mData { memset(data, 0, Int(buf.mDataByteSize)) }
             }
@@ -1570,7 +1582,7 @@ final class ProcessTapController: ProcessTapControlling {
             // An old primary can still be in flight during promotion. Never wait on it.
             guard isPrimary, !feeds.isEmpty, !writingBusFeeds.exchange(true, ordering: .acquiring) else { return }
             defer { writingBusFeeds.store(false, ordering: .releasing) }
-            guard callbackID == _primaryCallbackID else { return }
+            guard callbackID == UInt32(truncatingIfNeeded: roles.load(ordering: .acquiring)) else { return }
             // The aggregate appends the process tap after hardware input streams.
             guard let input = inputBuffers.last, let data = input.mData, input.mNumberChannels > 0 else { return }
             let channels = Int(input.mNumberChannels)

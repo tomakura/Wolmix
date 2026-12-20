@@ -27,6 +27,8 @@ struct HardwareOutputTests {
         print(stats)
         Attachment.record(Data(stats.utf8), named: "HAL.txt")
         #expect(count > Int(rate * (Double(seconds) - 1)))
+        #expect(probe.first.missingFrames + probe.second.missingFrames == 0)
+        #expect(probe.first.droppedFrames + probe.second.droppedFrames == 0)
         #expect(probe.invalid == 0)
         #expect(probe.overruns == 0)
     }
@@ -36,8 +38,8 @@ struct HardwareOutputTests {
         let a: MixStrip
         let b: MixStrip
         let master: MixStrip
-        let first = BusFeed()
-        let second = BusFeed()
+        let first = BusFeed(asynchronous: true)
+        let second = BusFeed(asynchronous: true)
         let scratch = UnsafeMutablePointer<Float>.allocate(capacity: 8192)
         var frames = 0, blocks = 0, invalid = 0, maxFrames = 0, overruns = 0
         var elapsed: UInt64 = 0
@@ -69,7 +71,7 @@ struct HardwareOutputTests {
             second.render(scratch, frames: n, sampleRate: rate)
             for i in 0..<(n*2) { data[i] += scratch[i] }
             master.render(data, frames: n)
-            if !master.level.isFinite || master.level == 0 { invalid += 1 }
+            if blocks > 1 && (!master.level.isFinite || master.level == 0) { invalid += 1 }
             frames += n
             blocks += 1
             maxFrames = max(maxFrames, n)

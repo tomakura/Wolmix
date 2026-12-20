@@ -1067,6 +1067,7 @@ final class AudioEngine {
         volumeState.setDeviceSelectionMode(for: app.id, to: mode, identifier: app.persistenceIdentifier)
 
         guard previousMode != mode else { return }
+        if let tap = taps[app.id] { applyTapOutputState(to: tap, for: app.id) }
 
         Task {
             await updateTapForCurrentMode(for: app)
@@ -1086,6 +1087,7 @@ final class AudioEngine {
 
         guard previousUIDs != uids,
               getDeviceSelectionMode(for: app) == .multi else { return }
+        if let tap = taps[app.id] { applyTapOutputState(to: tap, for: app.id) }
 
         Task {
             await updateTapForCurrentMode(for: app)
@@ -1117,6 +1119,8 @@ final class AudioEngine {
         case .multi:
             let selectedUIDs = getSelectedDeviceUIDs(for: app).sorted()
             if selectedUIDs.isEmpty {
+                if let tap = taps[app.id] { applyTapOutputState(to: tap, for: app.id) }
+                else { applyPersistedSettings() }
                 return
             }
             deviceUIDs = selectedUIDs
@@ -1470,8 +1474,9 @@ final class AudioEngine {
     // Keep capturing the process while waiting. Releasing its tap would let macOS
     // play the original stream through the default speakers.
     func shouldSilence(_ app: AudioApp, on outputs: [String]) -> Bool {
-        guard !settingsManager.allowsOutputFallback else { return false }
         let fixed = fixedOutputs(for: app)
+        if settingsManager.getDeviceSelectionMode(for: app.persistenceIdentifier) == .multi && fixed.isEmpty { return true }
+        guard !settingsManager.allowsOutputFallback else { return false }
         return !fixed.isEmpty && (followsDefault.contains(app.id) || outputs.isEmpty || !fixed.isSuperset(of: outputs))
     }
 

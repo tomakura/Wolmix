@@ -121,3 +121,23 @@ struct OutputRouteTests {
         #expect(f.settings.getSelectedDeviceUIDs(for: key) == ["usb", "speakers"])
     }
 }
+
+extension OutputRouteTests {
+    @Test(arguments: [false, true])
+    func emptySelectionStaysSilent(allowFallback: Bool) async throws {
+        let f = Fixture(connected: true)
+        let key = f.app.persistenceIdentifier
+        f.settings.setDeviceSelectionMode(for: key, to: .multi)
+        f.settings.setSelectedDeviceUIDs(for: key, to: ["usb"])
+        f.engine.setOutputFallback(allowFallback)
+        f.engine.applyPersistedSettings()
+        let tap = try #require(f.tap)
+        #expect(!tap.isMuted)
+        f.engine.setSelectedDeviceUIDs(for: f.app, to: [])
+        #expect(tap.isMuted)
+        #expect(f.engine.shouldSilence(f.app, on: ["usb"]))
+        f.engine.restoreOutputRoutesAfterWake()
+        await Task.yield()
+        #expect(tap.isMuted)
+    }
+}

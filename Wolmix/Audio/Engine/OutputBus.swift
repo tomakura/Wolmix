@@ -14,6 +14,9 @@ nonisolated final class BusFeeds: @unchecked Sendable {
     private var owned: Snapshot?
     private var retired: [Snapshot] = []
 
+    // Control writer only. nil selects the original direct rendering path.
+    @MainActor var snapshot: [BusFeed]? { owned?.feeds }
+
     func publish(_ feeds: [BusFeed]) {
         let next = Snapshot(feeds)
         if let owned { retired.append(owned) }
@@ -45,14 +48,25 @@ nonisolated final class BusFeed: @unchecked Sendable {
     private let head = Atomic<Int>(0)
     private let tail = Atomic<Int>(0)
     private var phase = 0.0
+    private let asynchronous: Bool
+    private var primed = false
+    private var filteredError = 0.0
+    private let overflows = Atomic<Int>(0)
+    private let underruns = Atomic<Int>(0)
+    var droppedFrames: Int { overflows.load(ordering: .relaxed) }
+    var missingFrames: Int { underruns.load(ordering: .relaxed) }
 
-    init() { samples.initialize(repeating: Frame(pair: .zero, rate: 0), count: Self.capacity) }
+    init(asynchronous: Bool = false) {
+        self.asynchronous = asynchronous
+        samples.initialize(repeating: Frame(pair: .zero, rate: 0), count: Self.capacity)
+    }
     deinit { samples.deallocate() }
 
     func write(_ input: UnsafePointer<Float>, frames: Int, channels: Int, sampleRate: Double) {
         let start = head.load(ordering: .relaxed)
         let free = Self.capacity - (start &- tail.load(ordering: .acquiring))
         let count = min(frames, free)
+        if count < frames { overflows.wrappingAdd(frames - count, ordering: .relaxed) }
         for i in 0..<count {
             let index = i * channels
             samples[(start &+ i) & (Self.capacity - 1)] =
@@ -64,6 +78,24 @@ nonisolated final class BusFeed: @unchecked Sendable {
     func render(_ output: UnsafeMutablePointer<Float>, frames: Int, sampleRate: Double) {
         let start = tail.load(ordering: .relaxed)
         let available = head.load(ordering: .acquiring) &- start
+        // Independent HAL clocks drift even at the same nominal rate. Keep a
+        // cushion of one callback and slowly correct the rate, up to 0.2%.
+        var correction = 1.0
+        if asynchronous {
+            let ratio = available == 0 ? 1 : samples[start & (Self.capacity - 1)].rate / sampleRate
+            let desired = min(Double(Self.capacity) * 0.75, max(64, 2 * Double(frames) * ratio))
+            if !primed {
+                guard Double(available) >= desired else {
+                    output.update(repeating: 0, count: frames * 2)
+                    return
+                }
+                primed = true
+                filteredError = 0
+            }
+            let error = (Double(available) - desired) / desired
+            filteredError += min(1, Double(frames) / (sampleRate * 0.5)) * (error - filteredError)
+            correction += min(0.002, max(-0.002, filteredError * 0.004))
+        }
         var count = 0
         while count < frames && phase < Double(available) {
             let offset = Int(phase)
@@ -79,12 +111,16 @@ nonisolated final class BusFeed: @unchecked Sendable {
             output[count * 2] = pair.x
             output[count * 2 + 1] = pair.y
             count += 1
-            phase += frame.rate / sampleRate
+            phase += frame.rate / sampleRate * correction
         }
         let consumed = min(Int(phase), available)
         phase -= Double(consumed)
         tail.store(start &+ consumed, ordering: .releasing)
         (output + count * 2).update(repeating: 0, count: (frames - count) * 2)
+        if count < frames {
+            underruns.wrappingAdd(frames - count, ordering: .relaxed)
+            primed = false
+        }
         process?(output, frames)
     }
 }
@@ -167,6 +203,7 @@ nonisolated final class OutputBus: @unchecked Sendable {
         guard sampleRate.isFinite, sampleRate > 0 else {
             throw NSError(domain: NSOSStatusErrorDomain, code: Int(kAudioDeviceUnsupportedFormatError))
         }
+        try deviceID.validateMixOutput()
         self.deviceID = deviceID
         mixer = BusMixer(sampleRate: sampleRate, stereo: deviceID.preferredStereoChannelIndices(), process: process)
         let status = AudioDeviceCreateIOProcIDWithBlock(&proc, deviceID, nil) { @Sendable [mixer] _, _, _, output, _ in
@@ -174,6 +211,12 @@ nonisolated final class OutputBus: @unchecked Sendable {
         }
         guard status == noErr, let proc else {
             throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+        }
+        do { try deviceID.disableAllInputs(for: proc) }
+        catch {
+            AudioDeviceDestroyIOProcID(deviceID, proc)
+            self.proc = nil
+            throw error
         }
         let start = AudioDeviceStart(deviceID, proc)
         guard start == noErr else {

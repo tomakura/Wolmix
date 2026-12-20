@@ -108,7 +108,7 @@ final class MixStrip: @unchecked Sendable {
 @MainActor
 final class MixGraph {
     final class Edge {
-        let feed = BusFeed()
+        let feed = BusFeed(asynchronous: true)
         let strip: MixStrip
         init(rate: Double) {
             strip = MixStrip(rate: rate, master: false)

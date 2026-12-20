@@ -132,3 +132,60 @@ nonisolated extension AudioDeviceID {
         return bufferList.reduce(0) { $0 + Int($1.mNumberChannels) }
     }
 }
+
+nonisolated extension AudioDeviceID {
+    /// A dedicated render bus must not activate duplex hardware inputs.
+    func disableAllInputs(for procID: AudioDeviceIOProcID) throws {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams,
+            mScope: kAudioObjectPropertyScopeInput, mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        let result = AudioObjectGetPropertyDataSize(self, &address, 0, nil, &size)
+        guard result == noErr else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(result)) }
+        let count = Int(size) / MemoryLayout<AudioStreamID>.size
+        guard count > 0 else { return }
+        let err = setInputUsage(Array(repeating: 0, count: count), for: procID)
+        guard err == noErr else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(err)) }
+    }
+
+    func setInputUsage(_ flagsArray: [UInt32], for procID: AudioDeviceIOProcID) -> OSStatus {
+        let inputCount = flagsArray.count
+        // AudioHardwareIOProcStreamUsage is a variable-length C struct:
+        //   { void* mIOProc; UInt32 mNumberStreams; UInt32 mStreamIsOn[mNumberStreams]; }
+        let headerSize = MemoryLayout<UnsafeMutableRawPointer>.size + MemoryLayout<UInt32>.size
+        let totalSize = headerSize + inputCount * MemoryLayout<UInt32>.size
+        let raw = UnsafeMutableRawPointer.allocate(
+            byteCount: totalSize,
+            alignment: MemoryLayout<UnsafeMutableRawPointer>.alignment
+        )
+        defer { raw.deallocate() }
+
+        raw.storeBytes(of: unsafeBitCast(procID, to: UnsafeMutableRawPointer.self), as: UnsafeMutableRawPointer.self)
+        raw.storeBytes(of: UInt32(inputCount), toByteOffset: MemoryLayout<UnsafeMutableRawPointer>.size, as: UInt32.self)
+        let flags = raw.advanced(by: headerSize)
+        for (i, isUsed) in flagsArray.enumerated() {
+            flags.advanced(by: i * MemoryLayout<UInt32>.size).storeBytes(of: isUsed, as: UInt32.self)
+        }
+
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyIOProcStreamUsage,
+            mScope: kAudioObjectPropertyScopeInput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        return AudioObjectSetPropertyData(self, &address, 0, nil, UInt32(totalSize), raw)
+    }
+
+    func validateMixOutput() throws {
+        let streams = try readStreams(scope: kAudioObjectPropertyScopeOutput)
+        guard !streams.isEmpty else {
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(kAudioDeviceUnsupportedFormatError))
+        }
+        for stream in streams {
+            let format: AudioStreamBasicDescription = try stream.read(kAudioStreamPropertyVirtualFormat,
+                defaultValue: AudioStreamBasicDescription())
+            guard format.mFormatID == kAudioFormatLinearPCM, format.mFormatFlags & kAudioFormatFlagIsFloat != 0,
+                  format.mBitsPerChannel == 32, format.mChannelsPerFrame > 0 else {
+                throw NSError(domain: NSOSStatusErrorDomain, code: Int(kAudioDeviceUnsupportedFormatError))
+            }
+        }
+    }
+}

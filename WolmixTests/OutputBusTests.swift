@@ -63,3 +63,20 @@ struct OutputBusTests {
         }
     }
 }
+
+extension OutputBusTests {
+    @Test(arguments: [-1, 1])
+    func tracksIndependentClocks(direction: Int) {
+        let feed = BusFeed(asynchronous: true)
+        let input = [Float](repeating: 0.25, count: 257)
+        var output = [Float](repeating: 0, count: 512)
+        // One sample every 20 periods is about 195 ppm in either direction.
+        for tick in 0..<12000 {
+            feed.write(input, frames: 256 + (tick % 20 == 19 ? direction : 0), channels: 1, sampleRate: 48000)
+            feed.render(&output, frames: 256, sampleRate: 48000)
+        }
+        #expect(feed.droppedFrames == 0)
+        #expect(feed.missingFrames == 0)
+        #expect(output.allSatisfy { $0 == 0.25 })
+    }
+}
