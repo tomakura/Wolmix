@@ -2,13 +2,15 @@
 
 /// A single biquad filter in an AutoEQ correction profile.
 nonisolated struct AutoEQFilter: Codable, Equatable {
-    enum FilterType: String, Codable {
-        case peaking, lowShelf, highShelf
+    enum FilterType: String, Codable, CaseIterable {
+        case peaking, lowShelf, highShelf, lowPass, highPass, notch
     }
-    let type: FilterType
-    let frequency: Double    // Hz
-    let gainDB: Float        // dB
-    let q: Double            // Quality factor
+    // Missing in legacy profiles, which always enable every band.
+    var disabled: Bool? = nil
+    var type: FilterType
+    var frequency: Double    // Hz
+    var gainDB: Float        // dB
+    var q: Double            // Quality factor
 }
 
 /// A headphone/speaker correction profile from AutoEQ.
@@ -16,12 +18,16 @@ nonisolated struct AutoEQProfile: Codable, Equatable, Identifiable {
     let id: String           // Slug for fetched, UUID for imported
     let name: String         // "Sennheiser HD 600"
     let source: AutoEQSource
-    let preampDB: Float      // Negative preamp to prevent clipping
-    let filters: [AutoEQFilter]
+    var preampDB: Float      // Negative preamp to prevent clipping
+    var filters: [AutoEQFilter]
     /// Measurement source (e.g. "oratory1990", "crinacle"). Nil for imported profiles.
     let measuredBy: String?
     /// Sample rate the filter parameters were optimized for (Hz).
     var optimizedSampleRate: Double
+
+    static let manualDefault = AutoEQProfile(
+        id: "manual", name: "Manual EQ", source: .imported, preampDB: 0, filters: []
+    )
 
     static let maxFilters = 10
 

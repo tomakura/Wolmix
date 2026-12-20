@@ -1,0 +1,77 @@
+import Foundation
+import Testing
+@testable import Wolmix
+
+@Suite @MainActor
+struct ManualEQTests {
+    private func render(_ eq: ManualEQProcessor, rate: Double = 48000, hz: Double = 1000) -> [Float] {
+        var samples = (0..<8192).flatMap { i -> [Float] in
+            let x = Float(sin(2 * .pi * hz * Double(i) / rate))
+            return [x, 0]
+        }
+        samples.withUnsafeMutableBufferPointer { p in
+            eq.process(input: p.baseAddress!, output: p.baseAddress!, frameCount: p.count / 2)
+        }
+        return samples
+    }
+
+    @Test func centerAndIsolation() {
+        let eq = ManualEQProcessor(sampleRate: 48000)
+        var profile = AutoEQProfile.manualDefault
+        profile.filters = Array(repeating: .init(type: .peaking, frequency: 1000, gainDB: 1, q: 2), count: 13)
+        profile.filters[0].disabled = true
+        profile.preampDB = -6
+        eq.updateProfile(profile)
+        for rate in [44100.0, 48000, 96000] {
+            eq.updateSampleRate(rate)
+            let samples = render(eq, rate: rate)
+            #expect(samples.allSatisfy { $0.isFinite })
+            #expect(stride(from: 1, to: samples.count, by: 2).allSatisfy { samples[$0] == 0 })
+            #expect(abs(samples.suffix(4096).max()! - 1.99526) < 0.002)
+        }
+        eq.updateProfile(nil)
+        #expect(render(eq).max() == 1)
+    }
+
+    @Test func filtersAndLimits() {
+        let eq = ManualEQProcessor(sampleRate: 48000)
+        var profile = AutoEQProfile.manualDefault
+        for type in AutoEQFilter.FilterType.allCases {
+            profile.filters = [.init(type: type, frequency: 1000, gainDB: 6, q: 0.707)]
+            eq.updateProfile(profile)
+            let peak = render(eq).suffix(4096).max()!
+            switch type {
+            case .peaking: #expect(abs(peak - 1.995) < 0.002)
+            case .lowShelf, .highShelf: #expect(abs(peak - 1.413) < 0.002)
+            case .notch: #expect(peak < 0.001)
+            case .highPass, .lowPass:
+                #expect(abs(peak - 0.707) < 0.002)
+                let bass = render(eq, hz: 100).suffix(4096).max()!
+                #expect(type == .lowPass ? bass > 0.99 : bass < 0.02)
+            }
+        }
+        profile.filters = [.init(type: .peaking, frequency: 30000, gainDB: 40, q: 0)]
+        let band = profile.manualBands(sampleRate: 32000)[0]
+        #expect(band.frequency == 15999 && band.q == 0.1 && band.gainDB == 24)
+    }
+
+    @Test func fftAndPreamp() {
+        let eq = ManualEQProcessor(sampleRate: 48000)
+        var profile = AutoEQProfile.manualDefault
+        profile.preampDB = 6
+        eq.updateProfile(profile)
+        for before in [true, false] {
+            eq.analyzer.start(before: before)
+            _ = render(eq, hz: 1500)
+            _ = render(eq, hz: 3000)
+            let bins = eq.analyzer.spectrum()!
+            #expect(bins.max() == bins[128])
+            #expect(abs(bins[128] - (before ? -6.0206 : -0.0206)) < 0.01)
+            #expect(eq.analyzer.takeClip())
+            #expect(!eq.analyzer.takeClip())
+        }
+        eq.analyzer.stop()
+        _ = render(eq)
+        #expect(eq.analyzer.spectrum() == nil)
+    }
+}

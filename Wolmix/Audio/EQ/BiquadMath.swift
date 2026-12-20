@@ -153,7 +153,7 @@ enum BiquadMath {
 
             // Bypass invalid or above-Nyquist filters (pre-warp can produce
             // negative frequencies when the source filter is above its own Nyquist)
-            if frequency <= 0 || frequency >= sampleRate / 2.0 {
+            if filter.disabled == true || frequency <= 0 || frequency >= sampleRate / 2.0 {
                 allCoeffs.append(contentsOf: [1.0, 0.0, 0.0, 0.0, 0.0])
                 continue
             }
@@ -172,6 +172,15 @@ enum BiquadMath {
                 coeffs = highShelfCoefficients(
                     frequency: frequency, gainDB: filter.gainDB,
                     q: filter.q, sampleRate: sampleRate)
+            case .highPass:
+                coeffs = highPassCoefficients(frequency: frequency, q: filter.q, sampleRate: sampleRate)
+            case .lowPass, .notch:
+                let omega = 2 * Double.pi * frequency / sampleRate
+                let c = cos(omega)
+                let alpha = sin(omega) / (2 * filter.q)
+                let b0 = filter.type == .notch ? 1 : (1 - c) / 2
+                let b1 = filter.type == .notch ? -2 * c : 1 - c
+                coeffs = [b0, b1, b0, -2 * c, 1 - alpha].map { $0 / (1 + alpha) }
             }
             allCoeffs.append(contentsOf: coeffs)
         }
