@@ -133,7 +133,7 @@ struct MenuBarPopupView: View {
                     mainContent(scrollProxy: proxy)
                 }
                 .scrollIndicators(.never)
-                .frame(maxHeight: popupDimensions.maxContentHeight)
+                .frame(maxHeight: min(popupDimensions.maxContentHeight, max(180, (NSScreen.main?.visibleFrame.height ?? 900) - 230)))
                 .onChange(of: selectedRow) { _, newFocus in
                     guard let newFocus else { return }
                     withAnimation(DesignTokens.Animation.hover) {
@@ -956,6 +956,13 @@ struct MenuBarPopupView: View {
     @ViewBuilder
     private func inactiveAppRow(info: PinnedAppInfo, displayableApp: DisplayableApp, userPresets: [UserEQPreset], scrollProxy: ScrollViewProxy) -> some View {
         let identifier = info.persistenceIdentifier
+        let book = audioEngine.settingsManager.mixBook
+        let uid = book.current
+        let id = uid.flatMap { book.selected[$0] }
+        let canEdit = {
+            let current = audioEngine.settingsManager.mixBook
+            return uid == current.current && id == uid.flatMap { current.selected[$0] }
+        }
         InactiveAppRow(
             appInfo: info,
             icon: displayableApp.icon,
@@ -970,12 +977,15 @@ struct MenuBarPopupView: View {
             isMuted: audioEngine.getMuteForInactive(identifier: identifier),
             boost: audioEngine.getBoostForInactive(identifier: identifier),
             onBoostChange: { boost in
+                guard canEdit() else { return }
                 audioEngine.setBoostForInactive(identifier: identifier, to: boost)
             },
             onVolumeChange: { volume in
+                guard canEdit() else { return }
                 audioEngine.setVolumeForInactive(identifier: identifier, to: volume)
             },
             onMuteChange: { muted in
+                guard canEdit() else { return }
                 audioEngine.setMuteForInactive(identifier: identifier, to: muted)
             },
             onDeviceSelected: { newDeviceUID in
@@ -993,9 +1003,11 @@ struct MenuBarPopupView: View {
             eqSettings: audioEngine.getEQSettingsForInactive(identifier: identifier),
             userPresets: userPresets,
             onEQChange: { settings in
+                guard canEdit() else { return }
                 audioEngine.setEQSettingsForInactive(settings, identifier: identifier)
             },
             onUserPresetSelected: { userPreset in
+                guard canEdit() else { return }
                 // Apply only bandGains — preserve app's current isEnabled state
                 var current = audioEngine.getEQSettingsForInactive(identifier: identifier)
                 current.bandGains = userPreset.settings.bandGains

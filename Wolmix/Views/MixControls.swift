@@ -34,10 +34,11 @@ struct MixControls: View {
                     Button("既定にする") { engine.setDefaultOutputDevice(device.id) }
                 } else { Text("既定出力") }
                 let software = engine.outputVolumeBackend(for: device.id) == .software
-                Text(software ? "ソフトウェア" : "機器音量")
+                Text(software ? LocalizedStringKey("ソフトウェア") : LocalizedStringKey("機器音量"))
                 Slider(value: Binding(get: { engine.deviceVolumeMonitor.volumes[device.id] ?? 1 },
                     set: { engine.deviceVolumeMonitor.setVolume(for: device.id, to: $0) }), in: 0...1)
-                    .accessibilityLabel(software ? "ソフトウェア音量" : "機器音量")
+                    .accessibilityLabel(software ? Text("ソフトウェア音量") : Text("機器音量"))
+                    .disabled(!software && engine.deviceVolumeMonitor.volumes[device.id] == nil)
                 TimelineView(.periodic(from: .now, by: 1.0/20)) { _ in
                     ProgressView(value: min(1, engine.strip(uid: uid, appKey: nil)?.level ?? 0))
                         .frame(width: 58).accessibilityLabel("出力レベル")
@@ -126,20 +127,26 @@ private struct StripEditor: View {
 
     var body: some View {
         let manual = Binding<AutoEQProfile?>(get: {
-            key.isEmpty ? (mix.manualEnabled ? mix.manual : nil) : mix.appManual?[key]
+            if key.isEmpty { return mix.manualEnabled ? mix.manual : nil }
+            return mix.disabledManualApps?.contains(key) == true ? nil : mix.appManual?[key]
         }, set: { value in
             edit { snapshot in
                 if key.isEmpty {
-                    snapshot.manual = value
+                    if let value { snapshot.manual = value }
                     snapshot.manualEnabled = value != nil
                 } else {
-                    var curves = snapshot.appManual ?? [:]
-                    curves[key] = value
-                    snapshot.appManual = curves
+                    var disabled = snapshot.disabledManualApps ?? []
+                    if let value {
+                        disabled.remove(key)
+                        var curves = snapshot.appManual ?? [:]
+                        curves[key] = value
+                        snapshot.appManual = curves
+                    } else { disabled.insert(key) }
+                    snapshot.disabledManualApps = disabled
                 }
             }
         })
-        ManualEQEditor(profile: manual, processor: engine.strip(uid: uid, appKey: key.isEmpty ? nil : key)?.manual)
+        ManualEQEditor(profile: manual, saved: key.isEmpty ? mix.manual : mix.appManual?[key], processor: engine.strip(uid: uid, appKey: key.isEmpty ? nil : key)?.manual)
         PluginChainView(slots: Binding(get: {
             (key.isEmpty ? mix.outputEffects : mix.appEffects?[key]) ?? []
         }, set: { slots in

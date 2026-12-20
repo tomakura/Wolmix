@@ -168,7 +168,7 @@ final class MixGraph {
                     let edge = dest.edges[id] ?? Edge(rate: rate)
                     let gain = (mix.volumes[key] ?? store.appSettings.defaultNewAppVolume) * (mix.boosts[key] ?? 1)
                     edge.strip.update(gain: mix.mutes[key] == true ? 0 : gain, bypassed: bypass,
-                                      eq: mix.curves[key] ?? .flat, profile: mix.appManual?[key],
+                                      eq: mix.curves[key] ?? .flat, profile: mix.disabledManualApps?.contains(key) == true ? nil : mix.appManual?[key],
                                       plugins: mix.appEffects?[key] ?? [])
                     let level = (monitor.volumes[device.id] ?? 1) * (mix.volumes[key] ?? 1)
                     edge.strip.loudness(normalize: store.appSettings.loudnessEqualizationEnabled,

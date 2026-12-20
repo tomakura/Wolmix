@@ -80,3 +80,24 @@ struct WolmixProfileTests {
         #expect(throws: CocoaError.self) { try MixArchive.read(loud.encode()) }
     }
 }
+
+extension WolmixProfileTests {
+    @Test func independentPluginEditorsAndTransfer() throws {
+        let plugin = PluginSlot(format: "VST3", identifier: "test", name: "Sample", state: Data([42]))
+        var mix = MixSnapshot(manual: .manualDefault, manualEnabled: true)
+        mix.outputEffects = [plugin]
+        mix.appEffects = ["chrome": [plugin]]
+        let archive = try MixArchive.read(MixArchive(name: "Test", mix: mix).encode())
+        var book = MixBook()
+        _ = book.switchTo("A", live: mix, initial: mix)
+        let copiedID = book.duplicate("B", live: archive.mix)
+        let clone = try #require(copiedID)
+        let copy = try #require(book.devices["A"]?.first { $0.id == clone }?.mix)
+        let output = try #require(copy.outputEffects?.first)
+        let app = try #require(copy.appEffects?["chrome"]?.first)
+        #expect(output.id != plugin.id && app.id != output.id)
+        #expect(output.state == plugin.state && app.state == plugin.state)
+        mix.appManual = ["chrome": AutoEQProfile(id: "x", name: "x", source: .imported, preampDB: 80, filters: [])]
+        #expect(throws: CocoaError.self) { try MixArchive.read(MixArchive(name: "Bad", mix: mix).encode()) }
+    }
+}

@@ -12,6 +12,7 @@ struct MixSnapshot: Codable, Equatable {
     var outputMuted: Bool?
     var bypass: Bool?
     var appManual: [String: AutoEQProfile]?
+    var disabledManualApps: Set<String>?
     var appEffects: [String: [PluginSlot]]?
     var outputEffects: [PluginSlot]?
 }
@@ -77,7 +78,19 @@ struct MixBook: Codable {
 
     mutating func duplicate(_ name: String, live: MixSnapshot) -> UUID? {
         guard let uid = current, let label = validName(name) else { return nil }
-        let slot = MixSlot(name: label, mix: live)
+        // Instance IDs also identify live plug-in editors. Never share an
+        // editor with a copied profile playing on another output.
+        func copySlots(_ slots: [PluginSlot]) -> [PluginSlot] {
+            slots.map { slot in
+                var copy = slot
+                copy.id = UUID()
+                return copy
+            }
+        }
+        var copy = live
+        copy.appEffects = live.appEffects?.mapValues(copySlots)
+        copy.outputEffects = live.outputEffects.map(copySlots)
+        let slot = MixSlot(name: label, mix: copy)
         devices[uid]?.append(slot)
         return slot.id
     }
@@ -102,14 +115,23 @@ struct MixArchive: Codable {
               mix.volumes.values.allSatisfy({ (0...1).contains($0) }),
               mix.boosts.values.allSatisfy({ [1, 2, 3, 4].contains($0) }),
               mix.curves.values.allSatisfy({ $0.bandGains.allSatisfy { abs($0) <= EQSettings.maxGainDB } }),
-              !mix.manualEnabled || mix.manual?.filters.isEmpty == false else {
+              !mix.manualEnabled || mix.manual != nil else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        if let manual = mix.manual {
+        var profiles = Array((mix.appManual ?? [:]).values)
+        if let manual = mix.manual { profiles.append(manual) }
+        for manual in profiles {
             guard (-24...24).contains(manual.preampDB),
                   manual.filters.allSatisfy({
                       (20...20000).contains($0.frequency) && abs($0.gainDB) <= 24 && (0.1...20).contains($0.q)
                   }) else { throw CocoaError(.fileReadCorruptFile) }
+        }
+        let chains = Array((mix.appEffects ?? [:]).values) + [mix.outputEffects ?? []]
+        for chain in chains {
+            guard Set(chain.map(\.id)).count == chain.count,
+                  chain.allSatisfy({ ["AU", "VST3"].contains($0.format) && !$0.identifier.isEmpty }) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
         }
         return archive
     }

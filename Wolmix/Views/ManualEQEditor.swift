@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ManualEQEditor: View {
     @Binding var profile: AutoEQProfile?
+    let saved: AutoEQProfile?
     let processor: ManualEQProcessor?
     @State private var bypassed: AutoEQProfile?
     @State private var alternate: AutoEQProfile?
@@ -15,7 +16,7 @@ struct ManualEQEditor: View {
         VStack(spacing: 10) {
             HStack {
                 Toggle("手動EQ", isOn: Binding(get: { profile != nil }, set: { enabled in
-                    if enabled { profile = bypassed ?? .manualDefault }
+                    if enabled { profile = bypassed ?? saved ?? .manualDefault }
                     else { bypassed = profile; profile = nil }
                 }))
                 Spacer()
@@ -37,8 +38,10 @@ struct ManualEQEditor: View {
                 Text("プリアンプ")
                 let gain = Binding<Float>(get: { value.preampDB }, set: { profile?.preampDB = $0 })
                 Slider(value: gain, in: -24...24)
-                Text(gain.wrappedValue, format: .number.precision(.fractionLength(1)))
-                    .monospacedDigit().frame(width: 40)
+                TextField("プリアンプ", value: Binding(get: { gain.wrappedValue }, set: {
+                    if $0.isFinite { gain.wrappedValue = min(24, max(-24, $0)) }
+                }), format: .number.precision(.fractionLength(1)))
+                    .monospacedDigit().frame(width: 54)
                 Text("dB")
                 Button("バンド追加", systemImage: "plus") {
                     if (processor?.loadPercent ?? 0) >= 70 { warn = true }
@@ -54,6 +57,7 @@ struct ManualEQEditor: View {
                             guard value.filters.indices.contains(index) else { return }
                             profile?.filters[index] = newBand
                         }), upper: min(20000, rate / 2 - 1)) {
+                            guard value.filters.indices.contains(index) else { return }
                             profile?.filters.remove(at: index)
                         }
                     }
