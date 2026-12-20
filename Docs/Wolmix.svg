@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1254" height="1254" viewBox="0 0 1254 1254">
+  <title>Wolmix</title>
+  <defs>
+    <linearGradient id="spectrum" gradientUnits="userSpaceOnUse" x1="627" y1="219" x2="627" y2="1034">
+      <stop stop-color="#65ffff"/>
+      <stop offset=".25" stop-color="#60e7fe"/>
+      <stop offset=".47" stop-color="#5abdfd"/>
+      <stop offset=".63" stop-color="#57a3fd"/>
+      <stop offset=".75" stop-color="#5497fc"/>
+      <stop offset="1" stop-color="#4e81fc"/>
+    </linearGradient>
+  </defs>
+  <rect id="background" width="1254" height="1254" fill="#070e2d"/>
+  <g id="equalizer" fill="url(#spectrum)">
+    <path id="left-ear" d="M263 219L388 322V739H263Z"/>
+    <rect id="left" x="417" y="417.5" width="123" height="428"/>
+    <path id="center" d="M568 499H686V969L627 1034L568 969Z"/>
+    <rect id="right" x="714" y="417.5" width="123" height="428"/>
+    <path id="right-ear" d="M991 219L866 322V739H991Z"/>
+  </g>
+</svg>

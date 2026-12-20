@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>jp.tomakura.Wolmix</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>wolmix</string>
+			</array>
+		</dict>
+	</array>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Wolmix needs access to control volume levels for individual applications.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Wolmix uses Bluetooth to connect paired audio devices from the menu bar.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Wolmix needs microphone access to capture audio from apps using input-capable devices.</string>
+</dict>
+</plist>
