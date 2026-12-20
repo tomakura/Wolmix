@@ -543,6 +543,11 @@ final class DeviceVolumeMonitor: DeviceVolumeProviding {
         }
     }
 
+    func refreshOutputsAfterWake() {
+        refreshDefaultDevice()
+        refreshDeviceListeners()
+    }
+
     // MARK: - Private Methods
 
     private func refreshDefaultDevice() {

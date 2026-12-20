@@ -141,7 +141,7 @@ final class AudioDeviceMonitor: AudioDeviceProviding {
         inputDevicesByID[id]
     }
 
-    private func refresh() {
+    func refresh() {
         do {
             let deviceIDs = try AudioObjectID.readDeviceList()
             var outputDeviceList: [AudioDevice] = []
