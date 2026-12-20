@@ -31,6 +31,16 @@ struct Editor final : DocumentWindow {
     void closeButtonPressed() override { closed = true; }
 };
 
+bool saveState (AudioPluginInstance& plugin, const File& result) {
+    MemoryBlock state;
+    {
+        const ScopedLock lock (plugin.getCallbackLock());
+        plugin.getStateInformation (state);
+    }
+    if (!state.getSize()) return result.create().wasOk();
+    return result.replaceWithData (state.getData(), state.getSize());
+}
+
 int render (AudioPluginInstance& plugin, File file, pid_t parent) {
     int fd = open (file.getFullPathName().toRawUTF8(), O_RDWR);
     if (fd < 0 || file.getSize() != sizeof (AudioRing)) return 10;
@@ -67,7 +77,20 @@ int render (AudioPluginInstance& plugin, File file, pid_t parent) {
             ring->processed.store (cursor);
         }
     });
-    while (getppid() == parent && MessageManager::getInstance()->runDispatchLoopUntil (200)) {}
+    auto request = file.getSiblingFile ("open");
+    auto result = file.getSiblingFile ("result");
+    std::unique_ptr<Editor> editor;
+    while (getppid() == parent && MessageManager::getInstance()->runDispatchLoopUntil (100)) {
+        if (!editor && request.existsAsFile()) {
+            editor = std::make_unique<Editor> (plugin);
+            if (!request.deleteFile()) std::terminate();
+        }
+        if (editor && editor->closed) {
+            editor.reset();
+            if (!saveState (plugin, result)) std::terminate();
+        }
+    }
+    editor.reset();
     running = false;
     worker.join();
     munmap (ring, sizeof (AudioRing));
@@ -122,15 +145,15 @@ int main (int argc, char** argv) {
         plugin->setRateAndBufferSizeDetails (rate, block);
         plugin->prepareToPlay (rate, block);
         if (action == "run") return render (*plugin, dir.getChildFile ("ring"), parent);
+        if (action == "snapshot") return saveState (*plugin, result) ? 0 : 8;
         if (action != "edit") return 7;
         {
             Editor window (*plugin);
             while (!window.closed && getppid() == parent && MessageManager::getInstance()->runDispatchLoopUntil (30)) {}
         }
-        state.reset();
-        plugin->getStateInformation (state);
+        bool saved = saveState (*plugin, result);
         plugin->releaseResources();
-        return result.replaceWithData (state.getData(), state.getSize()) ? 0 : 8;
+        return saved ? 0 : 8;
     }
     return result.replaceWithText (JSON::toString (var (list))) ? 0 : 9;
 }
