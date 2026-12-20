@@ -22,7 +22,38 @@ final class AudioEngine {
     let ddcController: DDCController
     #endif
 
-    private var taps: [pid_t: any ProcessTapControlling] = [:]
+    private var taps: [pid_t: any ProcessTapControlling] = [:] {
+        didSet { refreshMixGraph() }
+    }
+    @ObservationIgnored let graph = MixGraph()
+    private(set) var graphError: String?
+    private var loadingCorrections: [String: String] = [:]
+
+    func refreshMixGraph() {
+        let controllers = taps.values.compactMap { $0 as? ProcessTapController }
+        graphError = graph.synchronize(engine: self, taps: controllers)
+        for uid in graph.destinations.keys {
+            guard let selection = settingsManager.getAutoEQSelection(for: uid), selection.isEnabled,
+                  autoEQProfileManager.profile(for: selection.profileID) == nil,
+                  loadingCorrections[uid] != selection.profileID else { continue }
+            let id = selection.profileID
+            loadingCorrections[uid] = id
+            Task { [weak self] in
+                guard let self else { return }
+                let result = await autoEQProfileManager.resolveProfile(for: id)
+                guard loadingCorrections[uid] == id else { return }
+                loadingCorrections[uid] = nil
+                if result != nil { refreshMixGraph() }
+            }
+        }
+    }
+
+    func strip(uid: String, appKey: String?) -> MixStrip? {
+        guard let destination = graph.destinations[uid] else { return nil }
+        guard let appKey else { return destination.strip }
+        guard let tap = taps.values.first(where: { $0.app.persistenceIdentifier == appKey }) as? ProcessTapController else { return nil }
+        return destination.edges[ObjectIdentifier(tap)]?.strip
+    }
 
     /// Factory for creating tap controllers. Overridable for testing.
     private let tapFactory: @MainActor (AudioApp, [String], String?) throws -> any ProcessTapControlling
@@ -321,6 +352,7 @@ final class AudioEngine {
         // Sync device volume changes to taps for VU meter accuracy
         deviceVolumeMonitor.onVolumeChanged = { [weak self] deviceID, newVolume in
             guard let self else { return }
+            defer { self.refreshMixGraph() }
             guard let deviceUID = self.deviceMonitor.outputDevices.first(where: { $0.id == deviceID })?.uid else { return }
             let loudnessEnabled = self.settingsManager.appSettings.loudnessCompensationEnabled
             for (_, tap) in self.taps {
@@ -340,6 +372,7 @@ final class AudioEngine {
 
         deviceVolumeMonitor.onMuteChanged = { [weak self] deviceID, isMuted in
             guard let self else { return }
+            defer { self.refreshMixGraph() }
             guard let deviceUID = self.deviceMonitor.outputDevices.first(where: { $0.id == deviceID })?.uid else { return }
             for (_, tap) in self.taps {
                 if tap.currentDeviceUID == deviceUID {
@@ -624,6 +657,7 @@ final class AudioEngine {
             tap.invalidate()
         }
         taps.removeAll()
+        graph.stop()
         logger.info("AudioEngine stopped")
     }
 
@@ -670,6 +704,7 @@ final class AudioEngine {
     }
 
     func setVolume(for app: AudioApp, to volume: Float) {
+        defer { refreshMixGraph() }
         volumeState.setVolume(for: app.id, to: volume, identifier: app.persistenceIdentifier)
         if let deviceUID = appDeviceRouting[app.id] {
             ensureTapExists(for: app, deviceUID: deviceUID)
@@ -692,6 +727,7 @@ final class AudioEngine {
     // MARK: - Boost
 
     func setBoost(for app: AudioApp, to boost: BoostLevel) {
+        defer { refreshMixGraph() }
         volumeState.setBoost(for: app.id, to: boost, identifier: app.persistenceIdentifier)
         if let tap = taps[app.id] {
             tap.volume = effectiveVolume(for: app.id, deviceUIDs: tap.currentDeviceUIDs)
@@ -728,6 +764,7 @@ final class AudioEngine {
     }
 
     private func applyTapOutputState(to tap: any ProcessTapControlling, for pid: pid_t, deviceUIDs: [String]? = nil) {
+        defer { refreshMixGraph() }
         let resolvedUIDs = deviceUIDs ?? tap.currentDeviceUIDs
         tap.volume = effectiveVolume(for: pid, deviceUIDs: resolvedUIDs)
         tap.isMuted = volumeState.getMute(for: pid) || shouldSilence(tap.app, on: resolvedUIDs)
@@ -769,6 +806,7 @@ final class AudioEngine {
     }
 
     func setMute(for app: AudioApp, to muted: Bool) {
+        defer { refreshMixGraph() }
         volumeState.setMute(for: app.id, to: muted, identifier: app.persistenceIdentifier)
         if let tap = taps[app.id] {
             tap.isMuted = muted || shouldSilence(app, on: tap.currentDeviceUIDs)
@@ -781,6 +819,7 @@ final class AudioEngine {
 
     /// Update EQ settings for an app
     func setEQSettings(_ settings: EQSettings, for app: AudioApp) {
+        defer { refreshMixGraph() }
         guard let tap = taps[app.id] else { return }
         tap.updateEQSettings(settings)
         settingsManager.setEQSettings(settings, for: app.persistenceIdentifier)
@@ -823,6 +862,7 @@ final class AudioEngine {
     }
 
     func setAutoEQPreampEnabled(_ enabled: Bool) {
+        defer { refreshMixGraph() }
         settingsManager.autoEQPreampEnabled = enabled
         for tap in taps.values {
             tap.setAutoEQPreampEnabled(enabled)
@@ -845,6 +885,7 @@ final class AudioEngine {
 
     /// Apply AutoEQ profile to all taps currently routed to the given device.
     private func applyAutoEQToTaps(for deviceUID: String) {
+        defer { refreshMixGraph() }
         for tap in taps.values {
             guard tap.currentDeviceUID == deviceUID else { continue }
             applyAutoEQToTap(tap)
@@ -852,8 +893,7 @@ final class AudioEngine {
     }
 
     /// Synchronous in-memory AutoEQ profile lookup. nil = not yet cached.
-    private func autoEQProfileForActivation(deviceUID: String) -> AutoEQProfile? {
-        if let curve = settingsManager.manualCurve(deviceUID) { return curve }
+    func autoEQProfileForActivation(deviceUID: String) -> AutoEQProfile? {
         guard let device = deviceMonitor.device(for: deviceUID), device.supportsAutoEQ else { return nil }
         guard let selection = settingsManager.getAutoEQSelection(for: deviceUID), selection.isEnabled else { return nil }
         return autoEQProfileManager.profile(for: selection.profileID)
@@ -877,10 +917,6 @@ final class AudioEngine {
     private func applyAutoEQToTap(_ tap: any ProcessTapControlling) {
         guard let deviceUID = tap.currentDeviceUID else { return }
 
-        if let curve = settingsManager.manualCurve(deviceUID) {
-            tap.updateAutoEQProfile(curve)
-            return
-        }
         // Skip AutoEQ for non-headphone devices (or if device not found in monitor)
         guard let device = deviceMonitor.device(for: deviceUID) else {
             logger.debug("AutoEQ skip for \(tap.app.name): device \(deviceUID) not found in monitor")
@@ -910,7 +946,7 @@ final class AudioEngine {
         Task { @MainActor in
             guard let profile = await autoEQProfileManager.resolveProfile(for: selection.profileID) else { return }
             // Verify tap still exists and is still routed to the same device
-            guard tap.currentDeviceUID == deviceUID, settingsManager.manualCurve(deviceUID) == nil else { return }
+            guard tap.currentDeviceUID == deviceUID else { return }
             guard let latestSelection = settingsManager.getAutoEQSelection(for: deviceUID),
                   latestSelection.profileID == selection.profileID,
                   latestSelection.isEnabled else { return }
@@ -1111,6 +1147,7 @@ final class AudioEngine {
                 primaryDeviceUID: deviceUIDs[0],
                 deviceVolume: tap.currentDeviceVolume
             )
+            (tap as? ProcessTapController)?.setBusFeeds([])
             try tap.activate(initial: initial)
             taps[app.id] = tap
 
@@ -1274,6 +1311,7 @@ final class AudioEngine {
                 primaryDeviceUID: deviceUID,
                 deviceVolume: tap.currentDeviceVolume
             )
+            (tap as? ProcessTapController)?.setBusFeeds([])
             try tap.activate(initial: initial)
             taps[app.id] = tap
 
@@ -1356,18 +1394,13 @@ final class AudioEngine {
     /// Early-exits if all apps are already routed to the target (avoids unnecessary tap switches).
     func activateMix(_ uid: String, id: UUID? = nil) {
         guard settingsManager.selectMix(uid, id: id) else { return }
-        for app in apps where isFollowingDefault(for: app) && getDeviceSelectionMode(for: app) != .multi {
-            let key = app.persistenceIdentifier
-            guard !settingsManager.isIgnored(key) else { continue }
-            let volume = settingsManager.getVolume(for: key) ?? settingsManager.appSettings.defaultNewAppVolume
-            let muted = settingsManager.getMute(for: key) ?? false
-            let boost = settingsManager.getBoost(for: key) ?? .x1
-            let eq = settingsManager.getEQSettings(for: key)
-            setMute(for: app, to: true)
-            setBoost(for: app, to: boost)
-            setVolume(for: app, to: volume)
-            setEQSettings(eq, for: app)
-            setMute(for: app, to: muted)
+        for app in apps {
+            volumeState.restoreMix(for: app.id, identifier: app.persistenceIdentifier)
+            if let tap = taps[app.id] {
+                tap.isMuted = volumeState.getMute(for: app.id) || shouldSilence(app, on: tap.currentDeviceUIDs)
+                tap.volume = effectiveVolume(for: app.id, deviceUIDs: tap.currentDeviceUIDs)
+                tap.updateEQSettings(settingsManager.getEQSettings(for: app.persistenceIdentifier))
+            }
         }
         applyAutoEQToTaps(for: uid)
     }
@@ -1426,7 +1459,7 @@ final class AudioEngine {
 
     // Keep capturing the process while waiting. Releasing its tap would let macOS
     // play the original stream through the default speakers.
-    private func shouldSilence(_ app: AudioApp, on outputs: [String]) -> Bool {
+    func shouldSilence(_ app: AudioApp, on outputs: [String]) -> Bool {
         guard !settingsManager.allowsOutputFallback else { return false }
         let fixed = fixedOutputs(for: app)
         return !fixed.isEmpty && (followsDefault.contains(app.id) || outputs.isEmpty || !fixed.isSuperset(of: outputs))
@@ -1890,6 +1923,7 @@ final class AudioEngine {
                 // Skip entirely when no taps exist — avoids unnecessary work at idle (#176)
                 guard !self.taps.isEmpty else { continue }
 
+                refreshMixGraph()
                 let now = Date()
 
                 for (pid, tap) in self.taps {

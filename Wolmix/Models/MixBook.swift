@@ -8,6 +8,12 @@ struct MixSnapshot: Codable, Equatable {
     var correction: AutoEQSelection?
     var manual: AutoEQProfile?
     var manualEnabled = false
+    var outputGainDB: Float?
+    var outputMuted: Bool?
+    var bypass: Bool?
+    var appManual: [String: AutoEQProfile]?
+    var appEffects: [String: [PluginSlot]]?
+    var outputEffects: [PluginSlot]?
 }
 
 struct MixSlot: Codable, Identifiable {
@@ -92,6 +98,7 @@ struct MixArchive: Codable {
         let archive = try JSONDecoder().decode(Self.self, from: data)
         let mix = archive.mix
         guard archive.version == 1,
+              (-60...24).contains(mix.outputGainDB ?? 0),
               mix.volumes.values.allSatisfy({ (0...1).contains($0) }),
               mix.boosts.values.allSatisfy({ [1, 2, 3, 4].contains($0) }),
               mix.curves.values.allSatisfy({ $0.bandGains.allSatisfy { abs($0) <= EQSettings.maxGainDB } }),

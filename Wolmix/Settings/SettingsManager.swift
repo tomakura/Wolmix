@@ -939,11 +939,40 @@ final class SettingsManager {
 extension SettingsManager {
     var mixBook: MixBook { settings.book }
 
-    private var liveMix: MixSnapshot {
-        MixSnapshot(volumes: settings.appVolumes, mutes: settings.appMutes,
-                    boosts: settings.appBoosts, curves: settings.appEQSettings,
-                    correction: settings.book.current.flatMap { settings.deviceAutoEQ[$0] },
-                    manual: settings.manual, manualEnabled: settings.manualEnabled)
+    var liveMix: MixSnapshot {
+        var mix = settings.book.current.flatMap { settings.book.active($0)?.mix } ?? MixSnapshot()
+        mix.volumes = settings.appVolumes
+        mix.mutes = settings.appMutes
+        mix.boosts = settings.appBoosts
+        mix.curves = settings.appEQSettings
+        mix.correction = settings.book.current.flatMap { settings.deviceAutoEQ[$0] }
+        mix.manual = settings.manual
+        mix.manualEnabled = settings.manualEnabled
+        return mix
+    }
+
+    func snapshot(for uid: String) -> MixSnapshot {
+        if uid == settings.book.current { return liveMix }
+        return settings.book.active(uid)?.mix ?? MixSnapshot(correction: settings.deviceAutoEQ[uid])
+    }
+
+    func editMix(_ uid: String, id: UUID, change: (inout MixSnapshot) -> Void) {
+        guard settings.book.current == uid, settings.book.selected[uid] == id else { return }
+        var mix = liveMix
+        change(&mix)
+        settings.book.capture(mix)
+        install(mix, uid: uid)
+        scheduleSave()
+    }
+
+    private func install(_ mix: MixSnapshot, uid: String) {
+        settings.appVolumes = mix.volumes
+        settings.appMutes = mix.mutes
+        settings.appBoosts = mix.boosts
+        settings.appEQSettings = mix.curves
+        settings.deviceAutoEQ[uid] = mix.correction
+        settings.manual = mix.manual
+        settings.manualEnabled = mix.manualEnabled
     }
 
     func duplicateMix(_ label: String) -> UUID? {
@@ -978,17 +1007,7 @@ extension SettingsManager {
         if settings.book.current == nil { live.correction = settings.deviceAutoEQ[uid] }
         let initial = MixSnapshot(correction: settings.deviceAutoEQ[uid])
         guard let next = settings.book.switchTo(uid, id: id, live: live, initial: initial) else { return false }
-        let fixed = Set(settings.appDeviceRouting.keys).union(settings.appDeviceSelectionMode.compactMap { $0.value == .multi ? $0.key : nil })
-        func adjusted<V>(_ previous: [String: V], _ target: [String: V]) -> [String: V] {
-            target.filter { !fixed.contains($0.key) }.merging(previous.filter { fixed.contains($0.key) }) { _, b in b }
-        }
-        settings.appVolumes = adjusted(live.volumes, next.volumes)
-        settings.appMutes = adjusted(live.mutes, next.mutes)
-        settings.appBoosts = adjusted(live.boosts, next.boosts)
-        settings.appEQSettings = adjusted(live.curves, next.curves)
-        settings.deviceAutoEQ[uid] = next.correction
-        settings.manual = next.manual
-        settings.manualEnabled = next.manualEnabled
+        install(next, uid: uid)
         flushSync()
         return true
     }
@@ -1004,7 +1023,7 @@ extension SettingsManager {
     var editableCurve: AutoEQProfile? { settings.manual }
 
     func setManual(_ curve: AutoEQProfile?, enabled: Bool) {
-        settings.manual = curve?.validated()
+        settings.manual = curve
         settings.manualEnabled = enabled && curve?.filters.isEmpty == false
         scheduleSave()
     }

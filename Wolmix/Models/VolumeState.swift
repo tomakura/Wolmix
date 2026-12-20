@@ -28,6 +28,13 @@ final class VolumeState {
         self.settingsManager = settingsManager
     }
 
+    func restoreMix(for pid: pid_t, identifier: String) {
+        ensureState(for: pid, identifier: identifier)
+        states[pid]?.volume = settingsManager?.getVolume(for: identifier) ?? settingsManager?.appSettings.defaultNewAppVolume ?? 1
+        states[pid]?.boost = settingsManager?.getBoost(for: identifier) ?? .x1
+        states[pid]?.muted = settingsManager?.getMute(for: identifier) ?? false
+    }
+
     // MARK: - Volume
 
     func getVolume(for pid: pid_t) -> Float {

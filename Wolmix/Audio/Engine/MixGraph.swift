@@ -1,0 +1,165 @@
+import AudioToolbox
+import Synchronization
+import Foundation
+
+/// A single output callback owns the delay line and gain ramp.
+final class MixStrip: @unchecked Sendable {
+    private let target = Atomic<Float>(0)
+    private let peak = Atomic<Float>(0)
+    private let bypass = Atomic<Bool>(false)
+    private let delay = Atomic<Int>(0)
+    private let history = UnsafeMutablePointer<SIMD2<Float>>.allocate(capacity: 65536)
+    private var cursor = 0
+    private var current: Float = 0
+    private let step: Float
+    let rate: Double
+    let master: Bool
+    let graphic: EQProcessor
+    let correction: AutoEQProcessor
+    let manual: ManualEQProcessor
+    let effects = PluginChain()
+    private var slots: [PluginSlot] = []
+    private var curve: AutoEQProfile?
+    private var preamp = true
+    private let preparation = DispatchQueue(label: "Wolmix.effects", qos: .userInitiated)
+
+    init(rate: Double, master: Bool) {
+        self.rate = rate
+        self.master = master
+        step = 1 / Float(rate * 0.005)
+        graphic = EQProcessor(sampleRate: rate)
+        correction = AutoEQProcessor(sampleRate: rate)
+        manual = ManualEQProcessor(sampleRate: rate)
+        history.initialize(repeating: .zero, count: 65536)
+    }
+
+    deinit { history.deallocate() }
+    var level: Float { peak.load(ordering: .relaxed) }
+    var latency: Int { bypass.load(ordering: .relaxed) ? 0 : effects.latencyFrames }
+    func compensate(_ frames: Int) { delay.store(min(65535, max(0, frames)), ordering: .releasing) }
+
+    func update(gain: Float, bypassed: Bool, eq: EQSettings = .flat, auto: AutoEQProfile? = nil,
+                usePreamp: Bool = true, profile: AutoEQProfile?, plugins: [PluginSlot]) {
+        if graphic.currentSettings != eq { graphic.updateSettings(eq) }
+        if correction.currentProfile != auto { correction.updateProfile(auto) }
+        if preamp != usePreamp { correction.setPreampEnabled(usePreamp); preamp = usePreamp }
+        if curve != profile { manual.updateProfile(profile); curve = profile }
+        if slots != plugins {
+            slots = plugins
+            preparation.async { [effects, rate] in effects.configure(plugins, sampleRate: rate) }
+        }
+        bypass.store(bypassed, ordering: .releasing)
+        target.store(gain.isFinite ? max(0, gain) : 0, ordering: .releasing)
+    }
+
+    func render(_ ptr: UnsafeMutablePointer<Float>, frames: Int) {
+        guard frames > 0 else { return }
+        if !bypass.load(ordering: .acquiring) {
+            if master { correction.process(input: ptr, output: ptr, frameCount: frames) }
+            else { graphic.process(input: ptr, output: ptr, frameCount: frames) }
+            manual.process(input: ptr, output: ptr, frameCount: frames)
+            effects.process(ptr, frames: frames)
+        }
+        let requested = target.load(ordering: .acquiring)
+        let offset = delay.load(ordering: .acquiring)
+        var high: Float = 0
+        for i in 0..<frames {
+            let pair = SIMD2(ptr[2*i], ptr[2*i+1])
+            history[cursor] = pair
+            let samples = history[(cursor - offset) & 65535]
+            cursor = (cursor + 1) & 65535
+            current = requested == 0 ? 0 : current + min(step, max(-step, requested - current))
+            for c in 0..<2 {
+                let sample = samples[c] * current
+                let value = sample.isFinite ? sample : 0
+                high = max(high, abs(value))
+                ptr[2*i+c] = master ? SoftLimiter.apply(value) : value
+            }
+        }
+        peak.store(high, ordering: .relaxed)
+    }
+}
+
+@MainActor
+final class MixGraph {
+    final class Edge {
+        let feed = BusFeed()
+        let strip: MixStrip
+        init(rate: Double) {
+            strip = MixStrip(rate: rate, master: false)
+            feed.process = { [strip] in strip.render($0, frames: $1) }
+        }
+    }
+    final class Destination {
+        let deviceID: AudioDeviceID
+        let strip: MixStrip
+        let bus: OutputBus
+        var edges: [ObjectIdentifier: Edge] = [:]
+        init(_ id: AudioDeviceID, rate: Double) throws {
+            deviceID = id
+            strip = MixStrip(rate: rate, master: true)
+            bus = try OutputBus(deviceID: id, sampleRate: rate) { [strip] in strip.render($0, frames: $1) }
+        }
+    }
+    private(set) var destinations: [String: Destination] = [:]
+    func stop() {
+        for destination in destinations.values { destination.bus.stop() }
+        destinations.removeAll()
+    }
+
+    func synchronize(engine: AudioEngine, taps: [ProcessTapController]) -> String? {
+        var feeds: [ObjectIdentifier: [BusFeed]] = [:]
+        var errors: [String] = []
+        let store = engine.settingsManager
+        let monitor = engine.deviceVolumeMonitor
+        let routes = Dictionary(grouping: taps.flatMap { tap in
+            tap.currentDeviceUIDs.filter { !engine.shouldSilence(tap.app, on: [$0]) }.map { ($0, tap) }
+        }, by: { $0.0 })
+        for key in Array(destinations.keys) where routes[key] == nil || engine.deviceMonitor.device(for: key) == nil {
+            destinations.removeValue(forKey: key)?.bus.stop()
+        }
+        for (uid, members) in routes {
+            guard let device = engine.deviceMonitor.device(for: uid) else { continue }
+            do {
+                let rate = try device.id.readNominalSampleRate()
+                guard rate.isFinite, rate >= 8000 else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(kAudioHardwareUnsupportedOperationError)) }
+                if destinations[uid]?.deviceID != device.id || destinations[uid]?.strip.rate != rate {
+                    destinations.removeValue(forKey: uid)?.bus.stop()
+                    destinations[uid] = try Destination(device.id, rate: rate)
+                }
+                guard let dest = destinations[uid] else { continue }
+                let mix = store.snapshot(for: uid)
+                let bypass = mix.bypass == true
+                let deviceGain = monitor.outputProcessingGain(for: device.id)
+                let muted = mix.outputMuted == true || monitor.muteStates[device.id] == true
+                dest.strip.update(gain: muted ? 0 : deviceGain * pow(10, (mix.outputGainDB ?? 0)/20),
+                                  bypassed: bypass, auto: engine.autoEQProfileForActivation(deviceUID: uid),
+                                  usePreamp: store.autoEQPreampEnabled, profile: mix.manualEnabled ? mix.manual : nil,
+                                  plugins: mix.outputEffects ?? [])
+                var edges: [ObjectIdentifier: Edge] = [:]
+                for (_, tap) in members {
+                    let key = tap.app.persistenceIdentifier
+                    let id = ObjectIdentifier(tap)
+                    let edge = dest.edges[id] ?? Edge(rate: rate)
+                    let gain = (mix.volumes[key] ?? store.appSettings.defaultNewAppVolume) * (mix.boosts[key] ?? 1)
+                    edge.strip.update(gain: mix.mutes[key] == true ? 0 : gain, bypassed: bypass,
+                                      eq: mix.curves[key] ?? .flat, profile: mix.appManual?[key],
+                                      plugins: mix.appEffects?[key] ?? [])
+                    edges[id] = edge
+                    feeds[id, default: []].append(edge.feed)
+                }
+                let longest = edges.values.map { $0.strip.latency }.max() ?? 0
+                for edge in edges.values { edge.strip.compensate(longest - edge.strip.latency) }
+                if dest.edges.keys != edges.keys {
+                    dest.bus.setFeeds(edges.values.map(\.feed))
+                    dest.edges = edges
+                }
+            } catch {
+                destinations.removeValue(forKey: uid)?.bus.stop()
+                errors.append("\(device.name): \(error.localizedDescription)")
+            }
+        }
+        for tap in taps { tap.setBusFeeds(feeds[ObjectIdentifier(tap)] ?? []) }
+        return errors.isEmpty ? nil : errors.joined(separator: "\n")
+    }
+}
