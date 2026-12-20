@@ -54,7 +54,7 @@ struct MixProfileControls: View {
             Button("削除", role: .destructive) {
                 guard isCurrent, let replacement else { return }
                 engine.activateMix(uid, id: replacement.id)
-                if !store.removeInactiveMix(slot.id) { message = "削除できませんでした。" }
+                if !store.removeInactiveMix(slot.id) { message = String(localized: "削除できませんでした。") }
             }
             Button("キャンセル", role: .cancel) {}
         }
@@ -62,7 +62,7 @@ struct MixProfileControls: View {
     }
 
     private func invalidName() {
-        message = "重複しない名前を1〜64文字で入力してください。"
+        message = String(localized: "重複しない名前を1〜64文字で入力してください。")
     }
 
     private func activate(_ id: UUID?) {
@@ -73,18 +73,18 @@ struct MixProfileControls: View {
     private func prepare(_ archive: MixArchive) {
         // A file panel can dismiss the menu-bar popup. Finish the import independently.
         let alert = NSAlert()
-        alert.messageText = "「\(output)」に追加して切り替えますか？"
-        alert.informativeText = "プロファイル名を入力してください。"
+        alert.messageText = String(localized: "「\(output)」に追加して切り替えますか？")
+        alert.informativeText = String(localized: "プロファイル名を入力してください。")
         let field = NSTextField(string: archive.name)
         field.frame.size = NSSize(width: 300, height: 24)
         alert.accessoryView = field
         alert.window.initialFirstResponder = field
-        alert.addButton(withTitle: "追加")
-        alert.addButton(withTitle: "キャンセル")
+        alert.addButton(withTitle: String(localized: "追加"))
+        alert.addButton(withTitle: String(localized: "キャンセル"))
         while alert.runModal() == .alertFirstButtonReturn {
             guard isCurrent else {
                 let warning = NSAlert()
-                warning.messageText = "出力またはプロファイルが変わったため、読み込みを中止しました。"
+                warning.messageText = String(localized: "出力またはプロファイルが変わったため、読み込みを中止しました。")
                 warning.runModal()
                 return
             }
@@ -92,7 +92,7 @@ struct MixProfileControls: View {
                 engine.activateMix(uid, id: id)
                 return
             }
-            alert.informativeText = "重複しない名前を1〜64文字で入力してください。"
+            alert.informativeText = String(localized: "重複しない名前を1〜64文字で入力してください。")
         }
     }
 

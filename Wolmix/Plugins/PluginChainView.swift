@@ -45,13 +45,13 @@ struct PluginChainView: View {
             VStack(alignment: .leading) {
                 Text("\(slot.name) (\(slot.format))")
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    Text(descriptor == nil ? "欠損・バイパス" : slot.bypassed ? "バイパス" :
-                         PluginChain.status(slot.id) ?? "未起動")
+                    Text(descriptor == nil ? String(localized: "欠損・バイパス") : slot.bypassed ? String(localized: "バイパス") :
+                         PluginChain.status(slot.id) ?? String(localized: "未起動"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
             Spacer()
-            Button(slot.bypassed ? "有効にする" : "バイパス") { slots[index].bypassed.toggle() }
+            Button(slot.bypassed ? String(localized: "有効にする") : String(localized: "バイパス")) { slots[index].bypassed.toggle() }
             Button("設定") { if let descriptor { edit(slot, descriptor) } }.disabled(descriptor == nil)
             Button("上へ", systemImage: "arrow.up") { slots.swapAt(index, index - 1) }
                 .labelStyle(.iconOnly).disabled(index == 0)
@@ -64,13 +64,13 @@ struct PluginChainView: View {
 
     private func scan(retry: Bool = false) {
         busy = true
-        message = "スキャン中…"
+        message = String(localized: "スキャン中…")
         Task {
             defer { busy = false }
             do {
                 let result = try await Task.detached { try PluginHost.scan(retry: retry) }.value
                 catalog = result.0
-                message = (["\(catalog.count) 件のエフェクト"] + result.1).joined(separator: "\n")
+                message = ([String(localized: "\(catalog.count) 件のエフェクト")] + result.1).joined(separator: "\n")
             } catch { message = error.localizedDescription }
         }
     }
@@ -85,7 +85,7 @@ struct PluginChainView: View {
                     try PluginChain.edit(slot, descriptor: descriptor)
                 }.value
                 guard let index = slots.firstIndex(of: slot) else {
-                    throw PluginFailure("編集中に対象が変わったため、変更を保存できませんでした。")
+                    throw PluginFailure(String(localized: "編集中に対象が変わったため、変更を保存できませんでした。"))
                 }
                 slots[index].state = data
             } catch { message = error.localizedDescription }

@@ -64,10 +64,10 @@ final class PluginHost {
         process.terminationHandler = { _ in done.signal() }
         try start(action, format)
         if done.wait(timeout: action == "edit" ? .distantFuture : .now() + 15) == .timedOut {
-            throw PluginFailure("応答なし \(candidate)")
+            throw PluginFailure(String(localized: "応答なし \(candidate)"))
         }
         guard process.terminationStatus == 0 else {
-            throw PluginFailure("\(format) \(candidate) 終了コード \(process.terminationStatus)")
+            throw PluginFailure(String(localized: "\(format) \(candidate) 終了コード \(process.terminationStatus)"))
         }
         return try Data(contentsOf: directory.appendingPathComponent("result"))
     }
@@ -77,7 +77,7 @@ final class PluginHost {
 
     static func scan(retry: Bool) throws -> ([PluginDescriptor], [String]) {
         guard !scanning.exchange(true, ordering: .acquiringAndReleasing) else {
-            throw PluginFailure("別の画面でスキャン中です。")
+            throw PluginFailure(String(localized: "別の画面でスキャン中です。"))
         }
         defer { scanning.store(false, ordering: .releasing) }
         let defaults = UserDefaults.standard
@@ -92,7 +92,7 @@ final class PluginHost {
             for candidate in candidates {
                 if format == "AU", !candidate.contains("/aufx,"), !candidate.contains("/aumf,") { continue }
                 if blocked.contains(candidate) {
-                    failures.append("隔離中 \(candidate)")
+                    failures.append(String(localized: "隔離中 \(candidate)"))
                     continue
                 }
                 do {

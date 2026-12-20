@@ -1,6 +1,22 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ %@ 終了コード %d": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@ exited with code %d"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@ 終了コード %d"
+          }
+        }
+      }
+    },
     "%@ correction profile": {
       "localizations": {
         "en": {
@@ -61,6 +77,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld件"
+          }
+        }
+      }
+    },
+    "%lld 件のエフェクト": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld effects"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 件のエフェクト"
           }
         }
       }
@@ -333,6 +365,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "自動アップデート"
+          }
+        }
+      }
+    },
+    "Bluetooth機器を探す": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find Bluetooth devices"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bluetooth機器を探す"
           }
         }
       }
@@ -1197,6 +1245,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@を読み込めませんでした"
+          }
+        }
+      }
+    },
+    "FineTuneの設定をコピー…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy FineTune settings…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FineTuneの設定をコピー…"
           }
         }
       }
@@ -3905,6 +3969,22 @@
         }
       }
     },
+    "エフェクトを検索": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search effects"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エフェクトを検索"
+          }
+        }
+      }
+    },
     "オフの場合は無音で待機し、固定出力の再接続時に再生を再開します。": {
       "localizations": {
         "en": {
@@ -3933,6 +4013,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "キャンセル"
+          }
+        }
+      }
+    },
+    "スキャン": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スキャン"
+          }
+        }
+      }
+    },
+    "スキャン中…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanning…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スキャン中…"
+          }
+        }
+      }
+    },
+    "ソフトウェア": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Software"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ソフトウェア"
+          }
+        }
+      }
+    },
+    "ソフトウェア音量": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Software volume"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ソフトウェア音量"
+          }
+        }
+      }
+    },
+    "バイパス": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bypass"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バイパス"
           }
         }
       }
@@ -4001,6 +4161,22 @@
         }
       }
     },
+    "プロファイル": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロファイル"
+          }
+        }
+      }
+    },
     "プロファイル名": {
       "localizations": {
         "en": {
@@ -4033,6 +4209,166 @@
         }
       }
     },
+    "ミュート": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mute"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ミュート"
+          }
+        }
+      }
+    },
+    "・遅延超過 %lld 回": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " · %lld late blocks"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "・遅延超過 %lld 回"
+          }
+        }
+      }
+    },
+    "上へ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move up"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上へ"
+          }
+        }
+      }
+    },
+    "下へ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move down"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下へ"
+          }
+        }
+      }
+    },
+    "停止・バイパス": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped · bypassed"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止・バイパス"
+          }
+        }
+      }
+    },
+    "全FX無効": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bypass FX"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全FX無効"
+          }
+        }
+      }
+    },
+    "共有メモリを作成できません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not create shared memory."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共有メモリを作成できません"
+          }
+        }
+      }
+    },
+    "処理前": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "処理前"
+          }
+        }
+      }
+    },
+    "処理対象": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply to"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "処理対象"
+          }
+        }
+      }
+    },
+    "処理後": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "処理後"
+          }
+        }
+      }
+    },
     "出力またはプロファイルが変わったため、読み込みを中止しました。": {
       "localizations": {
         "en": {
@@ -4045,6 +4381,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "出力またはプロファイルが変わったため、読み込みを中止しました。"
+          }
+        }
+      }
+    },
+    "出力ゲイン": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Output gain"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出力ゲイン"
+          }
+        }
+      }
+    },
+    "出力レベル": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Output level"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出力レベル"
+          }
+        }
+      }
+    },
+    "出力全体": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Master output"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出力全体"
+          }
+        }
+      }
+    },
+    "別の出力に送信中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Routed to another output"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別の出力に送信中"
+          }
+        }
+      }
+    },
+    "別の画面でスキャン中です。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A scan is already running."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別の画面でスキャン中です。"
           }
         }
       }
@@ -4113,6 +4529,22 @@
         }
       }
     },
+    "報告 %lld + 転送 %lld samples": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reported %lld + transfer %lld samples"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "報告 %lld + 転送 %lld samples"
+          }
+        }
+      }
+    },
     "完了": {
       "localizations": {
         "en": {
@@ -4129,6 +4561,22 @@
         }
       }
     },
+    "応答なし %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No response from %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "応答なし %@"
+          }
+        }
+      }
+    },
     "手動EQ": {
       "localizations": {
         "en": {
@@ -4141,6 +4589,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "手動EQ"
+          }
+        }
+      }
+    },
+    "手動EQの処理負荷が高くなっています": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manual EQ is using a large part of the audio buffer time"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手動EQの処理負荷が高くなっています"
           }
         }
       }
@@ -4193,6 +4657,38 @@
         }
       }
     },
+    "既定にする": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make Default"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "既定にする"
+          }
+        }
+      }
+    },
+    "既定出力": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default output"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "既定出力"
+          }
+        }
+      }
+    },
     "旧UIDからコピー": {
       "localizations": {
         "en": {
@@ -4241,6 +4737,22 @@
         }
       }
     },
+    "有効にする": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有効にする"
+          }
+        }
+      }
+    },
     "有効時はAutoEQに代わって適用。プリアンプの有効設定はAutoEQと共通です。": {
       "localizations": {
         "en": {
@@ -4253,6 +4765,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "有効時はAutoEQに代わって適用。プリアンプの有効設定はAutoEQと共通です。"
+          }
+        }
+      }
+    },
+    "未起動": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not running"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未起動"
+          }
+        }
+      }
+    },
+    "機器音量": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device volume"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "機器音量"
+          }
+        }
+      }
+    },
+    "欠損・バイパス": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing · bypassed"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "欠損・バイパス"
           }
         }
       }
@@ -4289,6 +4849,38 @@
         }
       }
     },
+    "編集中に対象が変わったため、変更を保存できませんでした。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selection changed while editing. Changes could not be saved."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編集中に対象が変わったため、変更を保存できませんでした。"
+          }
+        }
+      }
+    },
+    "編集中の出力": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editing output"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編集中の出力"
+          }
+        }
+      }
+    },
     "複製": {
       "localizations": {
         "en": {
@@ -4305,6 +4897,102 @@
         }
       }
     },
+    "設定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定"
+          }
+        }
+      }
+    },
+    "設定の保存前にプラグインが停止しました。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The plug-in stopped before it could save its settings."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定の保存前にプラグインが停止しました。"
+          }
+        }
+      }
+    },
+    "設定画面が応答しません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The plug-in editor is not responding."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定画面が応答しません。"
+          }
+        }
+      }
+    },
+    "設定画面はすでに開いています。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The plug-in editor is already open."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定画面はすでに開いています。"
+          }
+        }
+      }
+    },
+    "設定画面を閉じると変更が保存されます。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close the plug-in editor to save changes."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定画面を閉じると変更が保存されます。"
+          }
+        }
+      }
+    },
+    "詳細…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "詳細…"
+          }
+        }
+      }
+    },
     "読み込み…": {
       "localizations": {
         "en": {
@@ -4317,6 +5005,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "読み込み…"
+          }
+        }
+      }
+    },
+    "読み込み中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み込み中"
+          }
+        }
+      }
+    },
+    "起動・再接続時に機器の音量を復元": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore hardware volume at launch and on reconnection"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "起動・再接続時に機器の音量を復元"
           }
         }
       }
@@ -4349,6 +5069,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "重複しない名前を1〜64文字で入力してください。"
+          }
+        }
+      }
+    },
+    "隔離を解除して再試行": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry quarantined plug-ins"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隔離を解除して再試行"
+          }
+        }
+      }
+    },
+    "隔離中 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quarantined %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隔離中 %@"
           }
         }
       }

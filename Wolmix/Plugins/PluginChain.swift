@@ -32,7 +32,7 @@ final class PluginStage: @unchecked Sendable {
         let handle = try FileHandle(forUpdating: file)
         defer { try? handle.close() }
         let ptr = mmap(nil, Self.bytes, PROT_READ | PROT_WRITE, MAP_SHARED, handle.fileDescriptor, 0)
-        guard let ptr, ptr != MAP_FAILED else { throw PluginFailure("共有メモリを作成できません") }
+        guard let ptr, ptr != MAP_FAILED else { throw PluginFailure(String(localized: "共有メモリを作成できません")) }
         mapping = ptr
         header = ptr.bindMemory(to: Atomic<UInt32>.self, capacity: 4)
         samples = (ptr + 16).bindMemory(to: Float.self, capacity: Self.capacity * 2)
@@ -55,7 +55,7 @@ final class PluginStage: @unchecked Sendable {
 
     func edit() throws -> Data {
         guard !editing.exchange(true, ordering: .acquiringAndReleasing) else {
-            throw PluginFailure("設定画面はすでに開いています。")
+            throw PluginFailure(String(localized: "設定画面はすでに開いています。"))
         }
         defer { editing.store(false, ordering: .releasing) }
         let result = host.directory.appendingPathComponent("result")
@@ -66,19 +66,19 @@ final class PluginStage: @unchecked Sendable {
         while host.process.isRunning {
             if FileManager.default.fileExists(atPath: result.path) { return try Data(contentsOf: result) }
             if ContinuousClock.now > deadline && FileManager.default.fileExists(atPath: request.path) {
-                throw PluginFailure("設定画面が応答しません。")
+                throw PluginFailure(String(localized: "設定画面が応答しません。"))
             }
             usleep(100_000)
         }
-        throw PluginFailure("設定の保存前にプラグインが停止しました。")
+        throw PluginFailure(String(localized: "設定の保存前にプラグインが停止しました。"))
     }
 
     var status: String {
-        guard host.process.isRunning, !failed.load(ordering: .relaxed) else { return "停止・バイパス" }
-        guard latency > 0 else { return "読み込み中" }
+        guard host.process.isRunning, !failed.load(ordering: .relaxed) else { return String(localized: "停止・バイパス") }
+        guard latency > 0 else { return String(localized: "読み込み中") }
         let missed = underruns.load(ordering: .relaxed)
         let transfer = delay.load(ordering: .relaxed)
-        return "報告 \(latency - transfer) + 転送 \(transfer) samples" + (missed > 0 ? "・遅延超過 \(missed) 回" : "")
+        return String(localized: "報告 \(latency - transfer) + 転送 \(transfer) samples") + (missed > 0 ? String(localized: "・遅延超過 \(missed) 回") : "")
     }
 
     func render(_ buffer: UnsafeMutablePointer<Float>, _ frames: Int) {
