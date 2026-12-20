@@ -2,118 +2,147 @@ import SwiftUI
 
 struct MixControls: View {
     let engine: AudioEngine
-    let uid: String
-    let output: String
-    @State private var editing = false
+    let device: AudioDevice
+    let slot: MixSlot
+    private var uid: String { device.uid }
+    private var store: SettingsManager { engine.settingsManager }
+
+    private func binding<T>(_ key: WritableKeyPath<MixSnapshot, T?>, _ initial: T) -> Binding<T> {
+        Binding(get: { store.snapshot(for: uid)[keyPath: key] ?? initial }, set: { value in
+            store.editMix(uid, id: slot.id) { $0[keyPath: key] = value }
+            engine.refreshMixGraph()
+        })
+    }
 
     var body: some View {
-        let book = engine.settingsManager.mixBook
-        HStack {
-            Text(output).lineLimit(1).truncationMode(.middle)
-            Spacer()
-            Menu(book.active(uid)?.name ?? "Default") {
-                ForEach(book.devices[uid] ?? []) { slot in
-                    Button(slot.name) { engine.activateMix(uid, id: slot.id) }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Menu(device.name) {
+                    ForEach(engine.outputDevices) { output in
+                        Button(output.name) { engine.activateMix(output.uid) }
+                    }
+                }.accessibilityLabel("編集中の出力")
+                Menu(slot.name) {
+                    ForEach(store.mixBook.devices[uid] ?? []) { item in
+                        Button(item.name) { engine.activateMix(uid, id: item.id) }
+                    }
+                }.accessibilityLabel("プロファイル")
+                Button("詳細…") { MixWindow.show(engine) }.keyboardShortcut("e", modifiers: .command)
+            }
+            HStack {
+                if engine.deviceVolumeMonitor.defaultDeviceUID != uid {
+                    Button("既定にする") { engine.setDefaultOutputDevice(device.id) }
+                } else { Text("既定出力") }
+                let software = engine.outputVolumeBackend(for: device.id) == .software
+                Text(software ? "ソフトウェア" : "機器音量")
+                Slider(value: Binding(get: { engine.deviceVolumeMonitor.volumes[device.id] ?? 1 },
+                    set: { engine.deviceVolumeMonitor.setVolume(for: device.id, to: $0) }), in: 0...1)
+                    .accessibilityLabel(software ? "ソフトウェア音量" : "機器音量")
+                TimelineView(.periodic(from: .now, by: 1.0/20)) { _ in
+                    ProgressView(value: min(1, engine.strip(uid: uid, appKey: nil)?.level ?? 0))
+                        .frame(width: 58).accessibilityLabel("出力レベル")
                 }
-            }.fixedSize()
-            Button("Mix / EQ") { editing = true }
-                .popover(isPresented: $editing) {
-                    MixEditor(engine: engine, uid: uid, output: output)
-                        .id(book.selected[uid])
-                }
+            }
+            HStack {
+                let gain = binding(\.outputGainDB, Float.zero)
+                Slider(value: gain, in: -60...24, step: 0.5).accessibilityLabel("出力ゲイン")
+                TextField("dB", value: Binding(get: { gain.wrappedValue }, set: {
+                    if $0.isFinite { gain.wrappedValue = min(24, max(-60, $0)) }
+                }), format: .number.precision(.fractionLength(1))).frame(width: 48)
+                Text("dB")
+                Toggle("ミュート", isOn: binding(\.outputMuted, false))
+                Toggle("全FX無効", isOn: binding(\.bypass, false))
+            }
+            if let error = store.storageError ?? engine.graphError {
+                Text(error).foregroundStyle(.red).textSelection(.enabled)
+            }
+        }.font(.system(size: 12, weight: .medium)).controlSize(.small)
+    }
+}
+
+@MainActor
+private enum MixWindow {
+    static var window: NSWindow?
+    static func show(_ engine: AudioEngine) {
+        if window == nil {
+            let panel = NSWindow(contentViewController: NSHostingController(rootView: MixEditor(engine: engine)))
+            panel.title = "Wolmix · EQ & FX"
+            panel.isReleasedWhenClosed = false
+            panel.setContentSize(NSSize(width: 620, height: 680))
+            panel.center()
+            window = panel
         }
-        .font(.system(size: 12, weight: .medium))
-        .disabled(book.current != uid)
+        NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
     }
 }
 
 private struct MixEditor: View {
     let engine: AudioEngine
-    let uid: String
-    let output: String
-    @State private var bands: [AutoEQFilter] = []
-    @State private var preamp = 0.0
-    @State private var enabled = false
-    @Environment(\.dismiss) private var dismiss
+    @State private var key = ""
+    private var store: SettingsManager { engine.settingsManager }
+    var body: some View {
+        let book = store.mixBook
+        if let uid = book.current, let slot = book.active(uid) {
+            let name = engine.outputDevices.first { $0.uid == uid }?.name ?? uid
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("\(name) · \(slot.name)").font(.title3.bold())
+                    MixProfileControls(engine: engine, uid: uid, output: name, slot: slot).id(slot.id)
+                    Divider()
+                    Picker("処理対象", selection: $key) {
+                        Text("出力全体").tag("")
+                        ForEach(engine.apps) { app in
+                            Text(app.name).tag(app.persistenceIdentifier)
+                        }
+                    }
+                    StripEditor(engine: engine, uid: uid, id: slot.id, key: key)
+                        .id("\(slot.id):\(key)")
+                }.padding(20)
+            }.frame(minWidth: 580, minHeight: 480)
+        }
+    }
+}
 
-    private func commit() {
-        let profile = AutoEQProfile(id: "wolmix-manual", name: "Wolmix PEQ", source: .imported,
-                                    preampDB: Float(preamp), filters: bands)
-        engine.updateManualCurve(profile, enabled: enabled, uid: uid)
+private struct StripEditor: View {
+    let engine: AudioEngine
+    let uid: String
+    let id: UUID
+    let key: String
+    private var store: SettingsManager { engine.settingsManager }
+    private var mix: MixSnapshot { store.snapshot(for: uid) }
+    private func edit(_ change: (inout MixSnapshot) -> Void) {
+        store.editMix(uid, id: id, change: change)
+        engine.refreshMixGraph()
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(output).font(.headline).lineLimit(1)
-                Spacer()
-                Button("完了") { dismiss() }
-            }
-            if let slot = engine.settingsManager.mixBook.active(uid) {
-                MixProfileControls(engine: engine, uid: uid, output: output, slot: slot)
-            }
-            Divider()
-            Toggle("手動パラメトリックEQ", isOn: $enabled)
-                .disabled(bands.isEmpty)
-            Text("有効時はAutoEQに代わって適用。プリアンプの有効設定はAutoEQと共通です。")
-                .font(.caption).foregroundStyle(.secondary)
-            HStack {
-                Text("Preamp")
-                Slider(value: $preamp, in: -24...0, step: 0.5)
-                Text(String(format: "%.1f dB", preamp)).monospacedDigit()
-            }
-            ScrollView {
-                VStack(spacing: 8) {
-                    ForEach(bands.indices, id: \.self) { index in
-                        let band = bands[index]
-                        HStack {
-                            Menu(band.type == .peaking ? "Peak" : band.type == .lowShelf ? "Low" : "High") {
-                                Button("Peak") { replace(index, type: .peaking) }
-                                Button("Low Shelf") { replace(index, type: .lowShelf) }
-                                Button("High Shelf") { replace(index, type: .highShelf) }
-                            }.frame(width: 74)
-                            number("Hz", band.frequency, 20...20000) { replace(index, frequency: $0) }
-                            number("dB", Double(band.gainDB), -24...24) { replace(index, gain: Float($0)) }
-                            number("Q", band.q, 0.1...20) { replace(index, q: $0) }
-                            Button {
-                                bands.remove(at: index)
-                                if bands.isEmpty { enabled = false }
-                            } label: { Image(systemName: "trash") }.accessibilityLabel("バンドを削除")
-                        }
-                    }
+        let manual = Binding<AutoEQProfile?>(get: {
+            key.isEmpty ? (mix.manualEnabled ? mix.manual : nil) : mix.appManual?[key]
+        }, set: { value in
+            edit { snapshot in
+                if key.isEmpty {
+                    snapshot.manual = value
+                    snapshot.manualEnabled = value != nil
+                } else {
+                    var curves = snapshot.appManual ?? [:]
+                    curves[key] = value
+                    snapshot.appManual = curves
                 }
-            }.frame(height: 180)
-            Button("＋ バンドを追加") {
-                bands.append(AutoEQFilter(type: .peaking, frequency: 1000, gainDB: 0, q: 1))
-            }.disabled(bands.count >= AutoEQProfile.maxFilters)
-        }
-        .padding(18).frame(width: 470)
-        .onAppear {
-            let curve = engine.settingsManager.editableCurve
-            bands = curve?.filters ?? []
-            preamp = Double(curve?.preampDB ?? 0)
-            enabled = engine.settingsManager.manualCurve(uid) != nil
-        }
-        .onChange(of: bands) { commit() }
-        .onChange(of: enabled) { commit() }
-        .onChange(of: preamp) { commit() }
-    }
-
-    private func number(_ unit: String, _ value: Double, _ range: ClosedRange<Double>,
-                        _ action: @escaping (Double) -> Void) -> some View {
-        HStack(spacing: 3) {
-            TextField(unit, value: Binding(get: { value }, set: { v in
-                if v.isFinite { action(min(range.upperBound, max(range.lowerBound, v))) }
-            }), format: .number.grouping(.never)).frame(width: 58)
-            Text(unit).font(.caption)
-        }
-    }
-
-    private func replace(_ i: Int, type: AutoEQFilter.FilterType? = nil,
-                         frequency: Double? = nil, gain: Float? = nil, q: Double? = nil) {
-        guard bands.indices.contains(i) else { return }
-        let b = bands[i]
-        bands[i] = AutoEQFilter(type: type ?? b.type, frequency: frequency ?? b.frequency,
-                                gainDB: gain ?? b.gainDB, q: q ?? b.q)
+            }
+        })
+        ManualEQEditor(profile: manual, processor: engine.strip(uid: uid, appKey: key.isEmpty ? nil : key)?.manual)
+        PluginChainView(slots: Binding(get: {
+            (key.isEmpty ? mix.outputEffects : mix.appEffects?[key]) ?? []
+        }, set: { slots in
+            edit { snapshot in
+                if key.isEmpty { snapshot.outputEffects = slots }
+                else {
+                    var effects = snapshot.appEffects ?? [:]
+                    effects[key] = slots
+                    snapshot.appEffects = effects
+                }
+            }
+        }))
     }
 }

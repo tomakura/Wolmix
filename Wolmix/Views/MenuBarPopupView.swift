@@ -107,8 +107,10 @@ struct MenuBarPopupView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
-            if let uid = deviceVolumeMonitor.defaultDeviceUID {
-                MixControls(engine: audioEngine, uid: uid, output: defaultOutputDeviceName).id(uid)
+            let book = audioEngine.settingsManager.mixBook
+            if let uid = book.current, let device = audioEngine.outputDevices.first(where: { $0.uid == uid }),
+               let slot = book.active(uid) {
+                MixControls(engine: audioEngine, device: device, slot: slot).id(slot.id)
             }
             HStack(alignment: .top) {
                 deviceTabsHeader
@@ -864,6 +866,17 @@ struct MenuBarPopupView: View {
     @ViewBuilder
     private func activeAppRow(app: AudioApp, displayableApp: DisplayableApp, userPresets: [UserEQPreset], scrollProxy: ScrollViewProxy) -> some View {
         if let deviceUID = audioEngine.getDeviceUID(for: app) {
+            let book = audioEngine.settingsManager.mixBook
+            let editing = book.current
+            let profile = editing.flatMap { book.selected[$0] }
+            let routed = audioEngine.getDeviceSelectionMode(for: app) == .multi
+                ? audioEngine.getSelectedDeviceUIDs(for: app).contains(editing ?? "")
+                : deviceUID == editing
+            let canEdit = {
+                let current = audioEngine.settingsManager.mixBook
+                return editing == current.current && editing.flatMap { current.selected[$0] } == profile
+            }
+            if !routed { Text("別の出力に送信中").font(.caption).foregroundStyle(.secondary) }
             AppRowWithLevelPolling(
                 app: app,
                 volume: audioEngine.getVolume(for: app),
@@ -877,14 +890,17 @@ struct MenuBarPopupView: View {
                 deviceSelectionMode: audioEngine.getDeviceSelectionMode(for: app),
                 boost: audioEngine.getBoost(for: app),
                 onBoostChange: { boost in
+                    guard canEdit() else { return }
                     audioEngine.setBoost(for: app, to: boost)
                 },
                 getAudioLevel: { audioEngine.getAudioLevel(for: app) },
                 isPopupVisible: isPopupVisible,
                 onVolumeChange: { volume in
+                    guard canEdit() else { return }
                     audioEngine.setVolume(for: app, to: volume)
                 },
                 onMuteChange: { muted in
+                    guard canEdit() else { return }
                     audioEngine.setMute(for: app, to: muted)
                 },
                 onDeviceSelected: { newDeviceUID in
@@ -905,9 +921,11 @@ struct MenuBarPopupView: View {
                 eqSettings: audioEngine.getEQSettings(for: app),
                 userPresets: userPresets,
                 onEQChange: { settings in
+                    guard canEdit() else { return }
                     audioEngine.setEQSettings(settings, for: app)
                 },
                 onUserPresetSelected: { userPreset in
+                    guard canEdit() else { return }
                     // Apply only bandGains — preserve app's current isEnabled state
                     var current = audioEngine.getEQSettings(for: app)
                     current.bandGains = userPreset.settings.bandGains
