@@ -86,12 +86,17 @@ nonisolated struct AppSettings: Codable, Equatable {
 @Observable
 @MainActor
 final class SettingsManager {
-    private var settings: Settings
+    var settings: Settings
     private var saveTask: Task<Void, Never>?
     private let settingsURL: URL
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Wolmix", category: "SettingsManager")
 
-    struct Settings: Codable {
+    private let ioQueue = DispatchQueue(label: "Wolmix.settings", qos: .utility)
+    private(set) var storageError: String?
+    private var readOnly = false
+
+    nonisolated struct Settings: Codable, Sendable {
+        var schemaVersion = 1
         var book = MixBook()
         var manual: AutoEQProfile?
         var manualEnabled = false
@@ -880,55 +885,45 @@ final class SettingsManager {
     }
 
     private func loadFromDisk() {
-        guard FileManager.default.fileExists(atPath: settingsURL.path) else { return }
-
         do {
-            let data = try Data(contentsOf: settingsURL)
-            settings = try JSONDecoder().decode(Settings.self, from: data)
-            logger.debug("Loaded settings with \(self.settings.appVolumes.count) volumes, \(self.settings.appDeviceRouting.count) device routings, \(self.settings.appMutes.count) mutes, \(self.settings.appEQSettings.count) EQ settings")
+            settings = try SettingsFile(url: settingsURL).load()
         } catch {
-            logger.error("Failed to load settings: \(error.localizedDescription)")
-            // Backup corrupted file before resetting
-            let backupURL = settingsURL.deletingPathExtension().appendingPathExtension("backup.json")
-            try? FileManager.default.removeItem(at: backupURL)  // Remove old backup if exists
-            try? FileManager.default.copyItem(at: settingsURL, to: backupURL)
-            logger.warning("Backed up corrupted settings to \(backupURL.lastPathComponent)")
-            settings = Settings()
+            readOnly = true
+            storageError = String(describing: error)
+            logger.error("Settings opened read-only: \(String(describing: error))")
         }
     }
 
-    private func scheduleSave() {
+    func scheduleSave() {
         saveTask?.cancel()
-        saveTask = Task {
-            try? await Task.sleep(for: .milliseconds(500))
-            guard !Task.isCancelled else { return }
-            self.writeToDisk()
+        saveTask = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            self?.persist(synchronous: false)
         }
     }
 
-    /// Immediately writes pending changes to disk.
-    /// Call this on app termination to prevent data loss.
     func flushSync() {
         saveTask?.cancel()
         saveTask = nil
-        writeToDisk()
+        persist(synchronous: true)
     }
 
-    private func writeToDisk() {
-        do {
-            let data = try JSONEncoder().encode(settings)
-            try Self.writeData(data, to: settingsURL)
-
-            logger.debug("Saved settings")
-        } catch {
-            logger.error("Failed to save settings: \(error.localizedDescription)")
+    private func persist(synchronous: Bool) {
+        guard !readOnly else { return }
+        let file = SettingsFile(url: settingsURL)
+        var snapshot = settings
+        snapshot.book.capture(liveMix)
+        let value = snapshot
+        let write: @Sendable () -> Void = { [weak self, logger] in
+            do { try file.write(value) }
+            catch {
+                let message = String(describing: error)
+                logger.error("Settings write failed: \(message)")
+                Task { @MainActor in self?.storageError = message }
+            }
         }
-    }
-
-    private nonisolated static func writeData(_ data: Data, to url: URL) throws {
-        let directory = url.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try data.write(to: url, options: .atomic)
+        if synchronous { ioQueue.sync(execute: write) }
+        else { ioQueue.async(execute: write) }
     }
 
     private func normalizedDeviceVolume(_ volume: Float) -> Float {

@@ -1,5 +1,5 @@
 {
-  "originHash" : "58d3b4b42a01d98e76e1a3d71c8ca6b0a7143d833645756b2124a814b9d6f38f",
+  "originHash" : "7c59537f5f4e5ec265ed491927060a414235f8700f11f403820b94945da10144",
   "pins" : [
     {
       "identity" : "fluidmenubarextra",
@@ -17,15 +17,6 @@
       "state" : {
         "revision" : "1aef85578fdd4f9eaeeb8d53b7b4fc31bf08fe27",
         "version" : "2.4.0"
-      }
-    },
-    {
-      "identity" : "sparkle",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/sparkle-project/Sparkle",
-      "state" : {
-        "revision" : "5581748cef2bae787496fe6d61139aebe0a451f6",
-        "version" : "2.8.1"
       }
     },
     {
