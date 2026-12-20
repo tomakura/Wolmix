@@ -61,6 +61,15 @@ struct WolmixProfileTests {
         #expect(restored.mixBook.devices["old"]?.first?.mix.volumes["music"] == 0.4)
     }
 
+    @Test func transferExtendedManualEQ() throws {
+        let band = AutoEQFilter(type: .peaking, frequency: 1000, gainDB: -1, q: 1)
+        let manual = AutoEQProfile(id: "manual", name: "Manual", source: .imported, preampDB: 3,
+                                   filters: Array(repeating: band, count: 13))
+        let archive = MixArchive(name: "Studio", mix: MixSnapshot(manual: manual, manualEnabled: true))
+        let decoded = try MixArchive.read(archive.encode())
+        #expect(decoded.mix == archive.mix)
+    }
+
     @Test func rejectInvalidArchive() throws {
         var archive = MixArchive(name: "Test", mix: MixSnapshot())
         archive.version = 2

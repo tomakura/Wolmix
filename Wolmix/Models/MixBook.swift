@@ -99,7 +99,7 @@ struct MixArchive: Codable {
             throw CocoaError(.fileReadCorruptFile)
         }
         if let manual = mix.manual {
-            guard (-24...0).contains(manual.preampDB), manual.filters.count <= AutoEQProfile.maxFilters,
+            guard (-24...24).contains(manual.preampDB),
                   manual.filters.allSatisfy({
                       (20...20000).contains($0.frequency) && abs($0.gainDB) <= 24 && (0.1...20).contains($0.q)
                   }) else { throw CocoaError(.fileReadCorruptFile) }

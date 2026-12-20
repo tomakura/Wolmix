@@ -31,8 +31,6 @@ private struct MixEditor: View {
     let engine: AudioEngine
     let uid: String
     let output: String
-    @State private var label = ""
-    @State private var invalid = false
     @State private var bands: [AutoEQFilter] = []
     @State private var preamp = 0.0
     @State private var enabled = false
@@ -51,15 +49,9 @@ private struct MixEditor: View {
                 Spacer()
                 Button("完了") { dismiss() }
             }
-            HStack {
-                TextField("新しいプロファイル名", text: $label)
-                Button("現在の設定を複製") {
-                    guard let id = engine.settingsManager.duplicateMix(label) else { invalid = true; return }
-                    engine.activateMix(uid, id: id)
-                    dismiss()
-                }
+            if let slot = engine.settingsManager.mixBook.active(uid) {
+                MixProfileControls(engine: engine, uid: uid, output: output, slot: slot)
             }
-            if invalid { Text("重複しない名前を1〜64文字で入力してください。").foregroundStyle(.red) }
             Divider()
             Toggle("手動パラメトリックEQ", isOn: $enabled)
                 .disabled(bands.isEmpty)
