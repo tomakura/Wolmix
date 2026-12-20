@@ -32,6 +32,7 @@ struct MixProfileControls: View {
             Menu("その他") {
                 Button("書き出し…") { exportProfile() }
                 Button("読み込み…") { importProfile() }
+                Button("FineTuneの設定をコピー…") { importFineTune() }
                 Menu("旧UIDからコピー") {
                     ForEach(otherDevices, id: \.self) { source in
                         Menu(source) {
@@ -93,6 +94,24 @@ struct MixProfileControls: View {
             }
             alert.informativeText = "重複しない名前を1〜64文字で入力してください。"
         }
+    }
+
+    private func importFineTune() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.directoryURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
+            .first?.appendingPathComponent("FineTune")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let data = try Data(contentsOf: url)
+            guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  json["appVolumes"] != nil else { throw CocoaError(.fileReadCorruptFile) }
+            let source = try SettingsFile(url: url).decode(data)
+            let mix = MixSnapshot(volumes: source.appVolumes, mutes: source.appMutes,
+                                  boosts: source.appBoosts, curves: source.appEQSettings,
+                                  correction: source.deviceAutoEQ[uid])
+            prepare(try MixArchive.read(MixArchive(name: "FineTune", mix: mix).encode()))
+        } catch { NSAlert(error: error).runModal() }
     }
 
     private func importProfile() {

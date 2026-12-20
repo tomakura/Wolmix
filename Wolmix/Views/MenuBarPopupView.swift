@@ -522,7 +522,9 @@ struct MenuBarPopupView: View {
 
                 // Paired Bluetooth devices (output tab only)
                 if !showingInputDevices {
-                    if !isBluetoothOn {
+                    if audioEngine.bluetoothDeviceMonitor.needsAuthorization {
+                        Button("Bluetooth機器を探す") { audioEngine.bluetoothDeviceMonitor.refresh(userInitiated: true) }
+                    } else if !isBluetoothOn {
                         Text("Turn on Bluetooth to connect devices")
                             .font(.caption)
                             .foregroundStyle(.secondary)

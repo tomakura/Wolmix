@@ -1,3 +1,4 @@
+import CoreBluetooth
 // Wolmix/Audio/Monitors/BluetoothDeviceMonitor.swift
 import AppKit
 import IOBluetooth
@@ -93,7 +94,10 @@ final class BluetoothDeviceMonitor {
 
     /// Rebuilds `pairedDevices` from the current IOBluetooth snapshot.
     /// Call on popup-appear and after any CoreAudio device list change.
-    func refresh() {
+    var needsAuthorization: Bool { CBManager.authorization != .allowedAlways }
+
+    func refresh(userInitiated: Bool = false) {
+        guard !needsAuthorization || userInitiated else { return }
         refreshTask?.cancel()
         refreshTask = Task {
             let powered = await Self.runOnBTQueue {

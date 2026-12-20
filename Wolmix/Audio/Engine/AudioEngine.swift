@@ -312,6 +312,9 @@ final class AudioEngine {
 
                 // Start device volume monitor AFTER deviceMonitor.start() populates devices
                 self.deviceVolumeMonitor.start()
+                if let uid = self.deviceVolumeMonitor.defaultDeviceUID { self.activateMix(uid) }
+                for device in self.outputDevices { self.restoreHardwareVolume(device) }
+                if self.permission.status == .authorized { self.startHealthMonitor() }
 
                 self.applyPersistedSettings()
                 self.registerNewDevicesInPriority()
@@ -354,6 +357,10 @@ final class AudioEngine {
             guard let self else { return }
             defer { self.refreshMixGraph() }
             guard let deviceUID = self.deviceMonitor.outputDevices.first(where: { $0.id == deviceID })?.uid else { return }
+            if self.settingsManager.settings.restoredHardwareVolumes[deviceUID] != nil,
+               self.outputVolumeBackend(for: deviceID) == .hardware {
+                self.settingsManager.rememberHardwareVolume(newVolume, uid: deviceUID)
+            }
             let loudnessEnabled = self.settingsManager.appSettings.loudnessCompensationEnabled
             for (_, tap) in self.taps {
                 if tap.currentDeviceUID == deviceUID {
@@ -677,6 +684,7 @@ final class AudioEngine {
     func handleSettingsReset() {
         // 1. Clear persisted state
         settingsManager.resetAllSettings()
+        if let uid = deviceVolumeMonitor.defaultDeviceUID { activateMix(uid) }
 
         // 2. Clear in-memory routing and tracking state
         appliedPIDs.removeAll()
@@ -1513,6 +1521,11 @@ final class AudioEngine {
 
     /// Called when device disappears - updates routing and switches taps immediately
     private func handleDeviceDisconnected(_ deviceUID: String, name deviceName: String) {
+        if settingsManager.mixBook.current == deviceUID,
+           let next = outputDevices.first(where: { $0.uid != deviceUID && $0.uid == deviceVolumeMonitor.defaultDeviceUID })
+                ?? outputDevices.first(where: { $0.uid != deviceUID }) {
+            activateMix(next.uid)
+        }
         // Clean up alive watcher — use UID lookup since device is already removed from monitor
         removeAliveWatcher(forUID: deviceUID)
 
@@ -1540,6 +1553,13 @@ final class AudioEngine {
     }
 
     /// Called when a device appears - switches pinned apps back to their preferred device
+    private func restoreHardwareVolume(_ device: AudioDevice) {
+        guard let volume = settingsManager.settings.restoredHardwareVolumes[device.uid],
+              outputVolumeBackend(for: device.id) == .hardware,
+              deviceVolumeMonitor.autoDetectedOutputVolumeBackend(for: device.id) == .hardware else { return }
+        deviceVolumeMonitor.setVolume(for: device.id, to: volume)
+    }
+
     private func handleDeviceConnected(_ deviceUID: String, name deviceName: String) {
         // Register newly connected device in priority list
         settingsManager.ensureDeviceInPriority(deviceUID)
@@ -1548,6 +1568,7 @@ final class AudioEngine {
             installAliveWatcher(deviceID: device.id, uid: deviceUID, name: deviceName)
             return
         }
+        if let device = deviceMonitor.device(for: deviceUID) { restoreHardwareVolume(device) }
         let affected = taps.values.filter {
             fixedOutputs(for: $0.app).contains(deviceUID) || appDeviceRouting[$0.app.id] == nil
         }

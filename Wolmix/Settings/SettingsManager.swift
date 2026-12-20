@@ -101,6 +101,7 @@ final class SettingsManager {
 
     nonisolated struct Settings: Codable, Sendable {
         var schemaVersion = 1
+        var restoredHardwareVolumes: [String: Float] = [:]
         var book = MixBook()
         var manual: AutoEQProfile?
         var manualEnabled = false
@@ -157,6 +158,8 @@ final class SettingsManager {
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
+            restoredHardwareVolumes = try c.decodeIfPresent([String: Float].self, forKey: .restoredHardwareVolumes)?
+                .filter { (0...1).contains($0.value) } ?? [:]
             book = try c.decodeIfPresent(MixBook.self, forKey: .book) ?? MixBook()
             manual = try c.decodeIfPresent(AutoEQProfile.self, forKey: .manual)
             manualEnabled = try c.decodeIfPresent(Bool.self, forKey: .manualEnabled) ?? false
@@ -716,6 +719,10 @@ final class SettingsManager {
 
     func setAutoEQSelection(for deviceUID: String, to selection: AutoEQSelection?) {
         settings.deviceAutoEQ[deviceUID] = selection
+        if let id = settings.book.selected[deviceUID],
+           let index = settings.book.devices[deviceUID]?.firstIndex(where: { $0.id == id }) {
+            settings.book.devices[deviceUID]?[index].mix.correction = selection
+        }
         scheduleSave()
     }
 
@@ -846,6 +853,7 @@ final class SettingsManager {
 
     /// Resets all per-app settings and app-wide settings to defaults
     func resetAllSettings() {
+        settings.restoredHardwareVolumes.removeAll()
         settings.book = MixBook()
         settings.manual = nil
         settings.manualEnabled = false
@@ -937,6 +945,12 @@ final class SettingsManager {
 }
 
 extension SettingsManager {
+    func rememberHardwareVolume(_ value: Float?, uid: String) {
+        guard settings.restoredHardwareVolumes[uid] != value else { return }
+        settings.restoredHardwareVolumes[uid] = value.map(normalizedDeviceVolume)
+        scheduleSave()
+    }
+
     var mixBook: MixBook { settings.book }
 
     var liveMix: MixSnapshot {

@@ -89,6 +89,14 @@ private struct MixEditor: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("\(name) · \(slot.name)").font(.title3.bold())
                     MixProfileControls(engine: engine, uid: uid, output: name, slot: slot).id(slot.id)
+                    if let device = engine.outputDevices.first(where: { $0.uid == uid }),
+                       engine.outputVolumeBackend(for: device.id) == .hardware,
+                       engine.deviceVolumeMonitor.autoDetectedOutputVolumeBackend(for: device.id) == .hardware,
+                       let level = engine.deviceVolumeMonitor.volumes[device.id] {
+                        Toggle("起動・再接続時に機器の音量を復元", isOn: Binding(
+                            get: { store.settings.restoredHardwareVolumes[uid] != nil },
+                            set: { store.rememberHardwareVolume($0 ? level : nil, uid: uid) }))
+                    }
                     Divider()
                     Picker("処理対象", selection: $key) {
                         Text("出力全体").tag("")
