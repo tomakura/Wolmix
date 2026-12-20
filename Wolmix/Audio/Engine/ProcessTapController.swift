@@ -2,6 +2,7 @@
 import AudioToolbox
 import Foundation
 import os
+import Synchronization
 
 // MARK: - Threading Model
 //
@@ -23,6 +24,13 @@ import os
 
 @MainActor
 final class ProcessTapController: ProcessTapControlling {
+    private let busFeeds = BusFeeds()
+    private let writingBusFeeds = Atomic(false)
+
+    func setBusFeeds(_ feeds: [BusFeed]) {
+        busFeeds.publish(feeds)
+    }
+
     let app: AudioApp
     private let logger: Logger
     // Note: This queue is passed to AudioDeviceCreateIOProcIDWithBlock but the actual
@@ -669,7 +677,7 @@ final class ProcessTapController: ProcessTapControlling {
                 }
                 return
             }
-            self.processAudioCallback(inInputData, to: outOutputData, callbackID: activateCallbackID)
+            self.processAudioCallback(inInputData, to: outOutputData, callbackID: activateCallbackID, sampleRate: sampleRate)
         }
         guard err == noErr else {
             cleanupPartialActivation()
@@ -1046,7 +1054,7 @@ final class ProcessTapController: ProcessTapControlling {
                 }
                 return
             }
-            self.processAudioCallback(inInputData, to: outOutputData, callbackID: secondaryCallbackID)
+            self.processAudioCallback(inInputData, to: outOutputData, callbackID: secondaryCallbackID, sampleRate: sampleRate)
         }
         guard err == noErr else {
             secondaryResources.destroy()
@@ -1209,6 +1217,13 @@ final class ProcessTapController: ProcessTapControlling {
             throw CrossfadeError.deviceNotReady
         }
 
+        let sampleRate: Double
+        do {
+            sampleRate = try newResources.aggregateDeviceID.readNominalSampleRate()
+        } catch {
+            newResources.destroy()
+            throw error
+        }
         nextCallbackID += 1
         _primaryCallbackID = nextCallbackID
         let switchCallbackID = nextCallbackID
@@ -1221,7 +1236,7 @@ final class ProcessTapController: ProcessTapControlling {
                 }
                 return
             }
-            self.processAudioCallback(inInputData, to: outOutputData, callbackID: switchCallbackID)
+            self.processAudioCallback(inInputData, to: outOutputData, callbackID: switchCallbackID, sampleRate: sampleRate)
         }
         guard err == noErr else {
             newResources.destroy()
@@ -1491,7 +1506,8 @@ final class ProcessTapController: ProcessTapControlling {
     nonisolated private func processAudioCallback(
         _ inputBufferList: UnsafePointer<AudioBufferList>,
         to outputBufferList: UnsafeMutablePointer<AudioBufferList>,
-        callbackID: UInt32
+        callbackID: UInt32,
+        sampleRate: Double
     ) {
         _lastRenderHostTime = mach_absolute_time()
         _hasRenderedAudio = true
@@ -1548,6 +1564,25 @@ final class ProcessTapController: ProcessTapControlling {
             _secondaryPeakLevel = _secondaryPeakLevel + levelSmoothingFactor * (rawPeak - _secondaryPeakLevel)
             // Only the secondary callback advances crossfade progress (single-writer pattern).
             _ = crossfadeState.updateProgress(samples: totalSamplesThisBuffer)
+        }
+
+        if busFeeds.read({ feeds in
+            // An old primary can still be in flight during promotion. Never wait on it.
+            guard isPrimary, !feeds.isEmpty, !writingBusFeeds.exchange(true, ordering: .acquiring) else { return }
+            defer { writingBusFeeds.store(false, ordering: .releasing) }
+            guard callbackID == _primaryCallbackID else { return }
+            // The aggregate appends the process tap after hardware input streams.
+            guard let input = inputBuffers.last, let data = input.mData, input.mNumberChannels > 0 else { return }
+            let channels = Int(input.mNumberChannels)
+            let frames = Int(input.mDataByteSize) / MemoryLayout<Float>.size / channels
+            for feed in feeds {
+                feed.write(data.assumingMemoryBound(to: Float.self), frames: frames, channels: channels, sampleRate: sampleRate)
+            }
+        }) {
+            for buffer in outputBuffers {
+                if let data = buffer.mData { memset(data, 0, Int(buffer.mDataByteSize)) }
+            }
+            return
         }
 
         // Advance the gate before the _isMuted early-return: feeding synthetic silence
