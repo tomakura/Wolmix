@@ -46,12 +46,64 @@ struct MixBook: Codable {
         return active(uid)?.mix
     }
 
-    mutating func duplicate(_ name: String, live: MixSnapshot) -> UUID? {
+    private func validName(_ name: String, excluding id: UUID? = nil) -> String? {
         let label = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let uid = current, !label.isEmpty, label.count <= 64,
-              devices[uid]?.contains(where: { $0.name.lowercased() == label.lowercased() }) == false else { return nil }
+              label.rangeOfCharacter(from: .controlCharacters) == nil,
+              devices[uid]?.contains(where: { $0.id != id && $0.name.lowercased() == label.lowercased() }) == false else { return nil }
+        return label
+    }
+
+    mutating func rename(_ id: UUID, to name: String) -> Bool {
+        guard let uid = current, let index = devices[uid]?.firstIndex(where: { $0.id == id }),
+              let label = validName(name, excluding: id) else { return false }
+        devices[uid]?[index].name = label
+        return true
+    }
+
+    // Switch through AudioEngine first so the replacement is applied to live taps.
+    mutating func removeInactive(_ id: UUID) -> Bool {
+        guard let uid = current, let active = active(uid), active.id != id,
+              let index = devices[uid]?.firstIndex(where: { $0.id == id }) else { return false }
+        devices[uid]?.remove(at: index)
+        return true
+    }
+
+    mutating func duplicate(_ name: String, live: MixSnapshot) -> UUID? {
+        guard let uid = current, let label = validName(name) else { return nil }
         let slot = MixSlot(name: label, mix: live)
         devices[uid]?.append(slot)
         return slot.id
+    }
+}
+
+struct MixArchive: Codable {
+    var version = 1
+    let name: String
+    let mix: MixSnapshot
+
+    func encode() throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try encoder.encode(self)
+    }
+
+    static func read(_ data: Data) throws -> Self {
+        let archive = try JSONDecoder().decode(Self.self, from: data)
+        let mix = archive.mix
+        guard archive.version == 1,
+              mix.volumes.values.allSatisfy({ (0...1).contains($0) }),
+              mix.boosts.values.allSatisfy({ [1, 2, 3, 4].contains($0) }),
+              mix.curves.values.allSatisfy({ $0.bandGains.allSatisfy { abs($0) <= EQSettings.maxGainDB } }),
+              !mix.manualEnabled || mix.manual?.filters.isEmpty == false else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        if let manual = mix.manual {
+            guard (-24...0).contains(manual.preampDB), manual.filters.count <= AutoEQProfile.maxFilters,
+                  manual.filters.allSatisfy({
+                      (20...20000).contains($0.frequency) && abs($0.gainDB) <= 24 && (0.1...20).contains($0.q)
+                  }) else { throw CocoaError(.fileReadCorruptFile) }
+        }
+        return archive
     }
 }

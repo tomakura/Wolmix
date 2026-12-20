@@ -28,4 +28,44 @@ struct WolmixProfileTests {
         #expect(restored.selectMix("usb", id: first))
         #expect(restored.getVolume(for: "chrome") == 0.4)
     }
+
+    @Test func manageAndTransferProfiles() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = SettingsManager(directory: dir)
+        #expect(store.selectMix("old"))
+        let original = try #require(store.mixBook.selected["old"])
+        #expect(!store.removeInactiveMix(original))
+        store.setVolume(for: "music", to: 0.4)
+        let data = try #require(store.currentArchive()).encode()
+        let blank = try #require(store.addMix("Blank"))
+        #expect(store.selectMix("old", id: blank))
+        #expect(store.getVolume(for: "music") == nil)
+        #expect(!store.renameMix(blank, to: " default "))
+        #expect(store.renameMix(blank, to: " Quiet "))
+        #expect(store.mixBook.active("old")?.name == "Quiet")
+        #expect(store.selectMix("new"))
+        let source = try #require(store.mixBook.devices["old"]?.first)
+        let copy = try #require(store.addMix("Copy", snapshot: source.mix))
+        #expect(copy != original)
+        #expect(store.selectMix("new", id: copy))
+        #expect(store.getVolume(for: "music") == 0.4)
+        store.setVolume(for: "music", to: 0.9)
+        let archive = try MixArchive.read(data)
+        let imported = try #require(store.addMix("Imported", snapshot: archive.mix))
+        #expect(store.selectMix("new", id: imported))
+        #expect(store.removeInactiveMix(copy))
+        let restored = SettingsManager(directory: dir)
+        #expect(restored.getVolume(for: "music") == 0.4)
+        #expect(restored.mixBook.devices["new"]?.contains { $0.id == copy } == false)
+        #expect(restored.mixBook.devices["old"]?.first?.mix.volumes["music"] == 0.4)
+    }
+
+    @Test func rejectInvalidArchive() throws {
+        var archive = MixArchive(name: "Test", mix: MixSnapshot())
+        archive.version = 2
+        #expect(throws: CocoaError.self) { try MixArchive.read(archive.encode()) }
+        let loud = MixArchive(name: "Test", mix: MixSnapshot(volumes: ["music": 99]))
+        #expect(throws: CocoaError.self) { try MixArchive.read(loud.encode()) }
+    }
 }

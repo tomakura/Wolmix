@@ -948,8 +948,30 @@ extension SettingsManager {
     }
 
     func duplicateMix(_ label: String) -> UUID? {
-        let snapshot = liveMix
-        return settings.book.duplicate(label, live: snapshot)
+        addMix(label, snapshot: liveMix)
+    }
+
+    func addMix(_ label: String, snapshot: MixSnapshot = MixSnapshot()) -> UUID? {
+        guard let id = settings.book.duplicate(label, live: snapshot) else { return nil }
+        scheduleSave()
+        return id
+    }
+
+    func renameMix(_ id: UUID, to label: String) -> Bool {
+        guard settings.book.rename(id, to: label) else { return false }
+        scheduleSave()
+        return true
+    }
+
+    func removeInactiveMix(_ id: UUID) -> Bool {
+        guard settings.book.removeInactive(id) else { return false }
+        flushSync()
+        return true
+    }
+
+    func currentArchive() -> MixArchive? {
+        guard let uid = mixBook.current, let slot = mixBook.active(uid) else { return nil }
+        return MixArchive(name: slot.name, mix: liveMix)
     }
 
     func selectMix(_ uid: String, id: UUID? = nil) -> Bool {
