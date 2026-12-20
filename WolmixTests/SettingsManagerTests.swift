@@ -225,7 +225,7 @@ struct AppSettingsDefaultTests {
         #expect(settings.menuBarIconStyle == .default)
         #expect(settings.defaultNewAppVolume == 1.0)
         #expect(settings.lockInputDevice == true)
-        #expect(settings.showDeviceDisconnectAlerts == true)
+        #expect(settings.showDeviceDisconnectAlerts == false)
     }
 
     @Test("loudnessEqualizationEnabled defaults to false")

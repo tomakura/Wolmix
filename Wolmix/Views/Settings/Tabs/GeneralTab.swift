@@ -1,3 +1,4 @@
+import UserNotifications
 // Wolmix/Views/Settings/Tabs/GeneralTab.swift
 import SwiftUI
 
@@ -58,6 +59,17 @@ struct GeneralTab: View {
                 description: "Show notification when an audio device disconnects"
             ) {
                 Toggle("", isOn: $settings.appSettings.showDeviceDisconnectAlerts)
+                    .onChange(of: settings.appSettings.showDeviceDisconnectAlerts) { _, enabled in
+                        guard enabled else { return }
+                        Task {
+                            do {
+                                settings.appSettings.showDeviceDisconnectAlerts = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])
+                            } catch {
+                                settings.appSettings.showDeviceDisconnectAlerts = false
+                                NSApp.presentError(error)
+                            }
+                        }
+                    }
                     .toggleStyle(.switch)
                     .controlSize(.small)
                     .labelsHidden()

@@ -37,6 +37,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 }
 
 @main
+enum WolmixEntry {
+    @MainActor static func main() {
+        // Hosted tests must not start capture, register shortcuts or request permissions.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil ||
+            NSClassFromString("XCTestCase") != nil {
+            NSApplication.shared.run()
+            return
+        }
+        WolmixApp.main()
+    }
+}
+
 struct WolmixApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var audioEngine: AudioEngine
@@ -225,23 +237,9 @@ struct WolmixApp: App {
         // Pass engine to AppDelegate
         _appDelegate.wrappedValue.audioEngine = engine
 
-        if permission.status == .unknown {
-            permission.request()
-        }
-
-        // DeviceVolumeMonitor is now created and started inside AudioEngine
-        // This ensures proper initialization order: deviceMonitor.start() -> deviceVolumeMonitor.start()
-
-        // Set delegate before requesting authorization so willPresent is called
         UNUserNotificationCenter.current().delegate = _appDelegate.wrappedValue
 
-        // Request notification authorization (for device disconnect alerts)
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { granted, error in
-            if let error {
-                logger.error("Notification authorization error: \(error.localizedDescription)")
-            }
-            // If not granted, notifications will silently not appear - acceptable behavior
-        }
+
 
         // Flush debounced settings + tear down the CGEventTap before dealloc.
         NotificationCenter.default.addObserver(

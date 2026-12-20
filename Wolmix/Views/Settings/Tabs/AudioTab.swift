@@ -27,6 +27,7 @@ struct AudioTab: View {
             VStack(alignment: .leading, spacing: 24) {
                 volumeSection
                 devicesSection
+                OutputFallbackToggle(engine: audioEngine)
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 20)
