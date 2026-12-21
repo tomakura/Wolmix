@@ -43,17 +43,18 @@ struct MixControls: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .bottom) {
                 MixSelectors(engine: engine, uid: uid, slot: slot)
-                Button("詳細…") { MixWindow.show(engine) }.keyboardShortcut("e", modifiers: .command)
+                Button("EQ / FX") { MixWindow.show(engine) }.keyboardShortcut("e", modifiers: .command)
                     .fixedSize()
             }.lineLimit(1).truncationMode(.middle)
-            let software = engine.outputVolumeBackend(for: device.id) == .software
-            let volume = engine.deviceVolumeMonitor.volumes[device.id]
+            let tier = engine.outputVolumeBackend(for: device.id)
+            let software = tier == .software
+            let volume = engine.deviceVolumeMonitor.volumes[device.id].map { VolumeMapping.sliderFraction(forSystemGain: $0, tier: tier) }
             let gain = binding(\.outputGainDB, Float.zero)
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 5) {
                 GridRow {
                     Text(software ? LocalizedStringKey("ソフトウェア") : LocalizedStringKey("機器音量"))
-                    Slider(value: Binding(get: { volume ?? 1 },
-                        set: { engine.deviceVolumeMonitor.setVolume(for: device.id, to: $0) }), in: 0...1)
+                    LiquidGlassSlider(value: Binding(get: { volume ?? 1 },
+                        set: { engine.deviceVolumeMonitor.setVolume(for: device.id, to: VolumeMapping.systemGain(forSliderFraction: $0, tier: tier)) }), in: 0...1).frame(height: 20)
                         .accessibilityLabel(software ? Text("ソフトウェア音量") : Text("機器音量"))
                         .disabled(!software && volume == nil)
                     Text(volume.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? "—")
@@ -61,9 +62,9 @@ struct MixControls: View {
                 }
                 GridRow {
                     Text("出力ゲイン")
-                    Slider(value: Binding(get: { gain.wrappedValue }, set: {
-                        gain.wrappedValue = ($0 * 2).rounded() / 2
-                    }), in: -60...24).accessibilityLabel("出力ゲイン")
+                    LiquidGlassSlider(value: Binding(get: { Double(gain.wrappedValue) }, set: {
+                        gain.wrappedValue = Float(($0 * 2).rounded() / 2)
+                    }), in: -60...24).frame(height: 20).accessibilityLabel("出力ゲイン")
                     HStack(spacing: 4) {
                         TextField("dB", value: Binding(get: { gain.wrappedValue }, set: {
                             if $0.isFinite { gain.wrappedValue = min(24, max(-60, $0)) }
@@ -79,14 +80,18 @@ struct MixControls: View {
                 } else { Text("既定出力").foregroundStyle(.secondary) }
                 TimelineView(.periodic(from: .now, by: 1.0/20)) { _ in
                     let level = min(1, max(0, engine.strip(uid: uid, appKey: nil)?.level ?? 0))
-                    Gauge(value: level) { EmptyView() }
-                        .gaugeStyle(.linearCapacity).frame(width: 88)
+                    HStack(spacing: 2) {
+                        ForEach(0..<16, id: \.self) { i in
+                            Rectangle().fill(Float(i) < level * 16 ? (i >= 14 ? Color.orange : .green) : .secondary.opacity(0.25))
+                        }
+                    }.frame(width: 78, height: 9)
+                        .accessibilityElement().accessibilityValue(Text(level.formatted(.percent)))
                         .accessibilityLabel("出力レベル")
                 }
                 Spacer()
                 Toggle("ミュート", isOn: binding(\.outputMuted, false))
                 Toggle("全FX無効", isOn: binding(\.bypass, false))
-            }
+            }.toggleStyle(.switch)
             if let error = store.storageError ?? engine.graphError {
                 Text(error).foregroundStyle(.red).textSelection(.enabled)
             }
@@ -115,6 +120,7 @@ private enum MixWindow {
 struct MixEditor: View {
     let engine: AudioEngine
     @State private var key = ""
+    @State var effects = false
     private var store: SettingsManager { engine.settingsManager }
     var body: some View {
         let book = store.mixBook
@@ -134,20 +140,18 @@ struct MixEditor: View {
                     }.frame(width: 170)
                     MixProfileControls(engine: engine, uid: uid, output: name, slot: slot).id(slot.id)
                 }.padding(16)
+                Picker("EQ / FX", selection: $effects) {
+                    Text("EQ").tag(false)
+                    Text("FX").tag(true)
+                }.pickerStyle(.segmented).labelsHidden().frame(width: 210).padding(.bottom, 12)
                 Divider()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        StripEditor(engine: engine, uid: uid, id: slot.id, key: key)
+                GeometryReader { space in
+                    ScrollView {
+                        StripEditor(engine: engine, uid: uid, id: slot.id, key: key, effects: effects,
+                                    graphHeight: max(270, space.size.height - 190))
                             .id("\(slot.id):\(key)")
-                        if let device = engine.outputDevices.first(where: { $0.uid == uid }),
-                           engine.outputVolumeBackend(for: device.id) == .hardware,
-                           engine.deviceVolumeMonitor.autoDetectedOutputVolumeBackend(for: device.id) == .hardware,
-                           let level = engine.deviceVolumeMonitor.volumes[device.id] {
-                            Toggle("起動・再接続時に機器の音量を復元", isOn: Binding(
-                                get: { store.settings.restoredHardwareVolumes[uid] != nil },
-                                set: { store.rememberHardwareVolume($0 ? level : nil, uid: uid) })).padding(.horizontal, 20)
-                        }
-                    }.padding(.bottom, 16)
+                    }
+
                 }
             }.frame(minWidth: 840, minHeight: 560)
             .background(Color(red: 0.105, green: 0.118, blue: 0.135))
@@ -161,6 +165,8 @@ private struct StripEditor: View {
     let uid: String
     let id: UUID
     let key: String
+    let effects: Bool
+    let graphHeight: CGFloat
     private var store: SettingsManager { engine.settingsManager }
     private var mix: MixSnapshot { store.snapshot(for: uid) }
     private func edit(_ change: (inout MixSnapshot) -> Void) {
@@ -189,19 +195,25 @@ private struct StripEditor: View {
                 }
             }
         })
-        ManualEQEditor(profile: manual, saved: key.isEmpty ? mix.manual : mix.appManual?[key], processor: engine.strip(uid: uid, appKey: key.isEmpty ? nil : key)?.manual)
-        Divider()
-        PluginChainView(slots: Binding(get: {
-            (key.isEmpty ? mix.outputEffects : mix.appEffects?[key]) ?? []
-        }, set: { slots in
-            edit { snapshot in
-                if key.isEmpty { snapshot.outputEffects = slots }
-                else {
-                    var effects = snapshot.appEffects ?? [:]
-                    effects[key] = slots
-                    snapshot.appEffects = effects
+        // Keep the comparison buffers alive across tab changes, but stop the FFT.
+        ManualEQEditor(profile: manual, saved: key.isEmpty ? mix.manual : mix.appManual?[key],
+                       processor: effects ? nil : engine.strip(uid: uid, appKey: key.isEmpty ? nil : key)?.manual,
+                       graphHeight: graphHeight)
+            .frame(height: effects ? 0 : nil).clipped()
+            .allowsHitTesting(!effects).accessibilityHidden(effects)
+        if effects {
+            PluginChainView(slots: Binding(get: {
+                (key.isEmpty ? mix.outputEffects : mix.appEffects?[key]) ?? []
+            }, set: { slots in
+                edit { snapshot in
+                    if key.isEmpty { snapshot.outputEffects = slots }
+                    else {
+                        var effects = snapshot.appEffects ?? [:]
+                        effects[key] = slots
+                        snapshot.appEffects = effects
+                    }
                 }
-            }
-        })).padding(.horizontal, 16)
+            })).padding(16)
+        }
     }
 }

@@ -72,8 +72,8 @@ struct MenuBarPopupView: View {
     /// collapsed). Mirrors the `expandedRowID` pattern used for per-app EQ.
     @State private var expandedDeviceUID: String?
 
-    /// Hover state for support link heart animation
-    @State private var isSupportHovered = false
+    @State var showDevices = false
+    @State private var editingDevices = false
 
     /// Namespace for device toggle animation
     @Namespace private var deviceToggleNamespace
@@ -106,27 +106,34 @@ struct MenuBarPopupView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
-            let book = audioEngine.settingsManager.mixBook
-            if let uid = book.current, let device = audioEngine.outputDevices.first(where: { $0.uid == uid }),
-               let slot = book.active(uid) {
-                MixControls(engine: audioEngine, device: device, slot: slot).id(slot.id)
-            }
-            HStack(alignment: .top) {
-                deviceTabsHeader
+            HStack(spacing: 10) {
+                Picker("Wolmix", selection: $showDevices) {
+                    Text("ミキサー").tag(false)
+                    Text("Devices").tag(true)
+                }.labelsHidden().pickerStyle(.segmented).frame(width: 196)
                 Spacer()
-                if isEditingDevicePriority {
-                    Text("Drag or type a number to set priority")
-                        .font(.system(size: 11))
-                        .foregroundStyle(DesignTokens.Colors.textSecondary)
-                } else {
-                    defaultDevicesStatus
-                }
-                Spacer()
-                editPriorityButton
+                if showDevices || permission.status == .authorized { editPriorityButton }
                 settingsButton
             }
-            .padding(.bottom, DesignTokens.Spacing.xs)
-
+            Divider()
+            if showDevices {
+                HStack {
+                    deviceTabsHeader
+                    Spacer()
+                    if isEditingDevicePriority {
+                        Text("Drag or type a number to set priority").font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        defaultDevicesStatus
+                    }
+                }
+            } else {
+                let book = audioEngine.settingsManager.mixBook
+                if let uid = book.current, let device = audioEngine.outputDevices.first(where: { $0.uid == uid }),
+                   let slot = book.active(uid) {
+                    MixControls(engine: audioEngine, device: device, slot: slot).id(slot.id)
+                    Divider()
+                }
+            }
             ScrollViewReader { proxy in
                 ScrollView {
                     mainContent(scrollProxy: proxy)
@@ -161,17 +168,30 @@ struct MenuBarPopupView: View {
             // would suppress the HUD on the first media key at cold launch.
         }
         .onChange(of: audioEngine.outputDevices) { _, _ in
-            if isEditingDevicePriority && !wasEditingInputDevices {
+            if editingDevices && isEditingDevicePriority && !wasEditingInputDevices {
                 mergeDeviceChanges(from: audioEngine.outputDevices)
             }
             updateSortedDevices()
             syncNavOrder()
         }
         .onChange(of: audioEngine.inputDevices) { _, _ in
-            if isEditingDevicePriority && wasEditingInputDevices {
+            if editingDevices && isEditingDevicePriority && wasEditingInputDevices {
                 mergeDeviceChanges(from: audioEngine.inputDevices)
             }
             updateSortedInputDevices()
+            syncNavOrder()
+        }
+        .background {
+            Group {
+                Button("ミキサー") { showDevices = false }.keyboardShortcut("1", modifiers: .command)
+                Button("Devices") { showDevices = true }.keyboardShortcut("2", modifiers: .command)
+            }.hidden()
+        }
+        .onChange(of: showDevices) { _, _ in
+            exitEditModeSaving()
+            textEntry.buffer = nil
+            selectedRow = nil
+            hasKeyboardEngaged = false
             syncNavOrder()
         }
         .onChange(of: showingInputDevices) { _, _ in
@@ -181,7 +201,8 @@ struct MenuBarPopupView: View {
                 selectedRow = navModel.defaultFocus(defaultOutputUID: currentDefaultDeviceUID())
             }
         }
-        .onChange(of: audioEngine.apps) { _, _ in
+        .onChange(of: permission.status) { _, _ in syncNavOrder() }
+        .onChange(of: audioEngine.displayableApps.map(\.id)) { _, _ in
             syncNavOrder()
         }
         .onChange(of: isEditingDevicePriority) { _, editing in
@@ -261,7 +282,7 @@ struct MenuBarPopupView: View {
 
     /// Edit priority button — pencil ↔ checkmark, styled to match settingsButton
     private var editPriorityButton: some View {
-        Button(isEditingDevicePriority ? "Done reordering" : "Reorder devices",
+        Button(isEditingDevicePriority ? "Done reordering" : (showDevices ? "Reorder devices" : "アプリを編集"),
                systemImage: isEditingDevicePriority ? "checkmark" : "pencil") {
             toggleDevicePriorityEdit()
         }
@@ -276,7 +297,7 @@ struct MenuBarPopupView: View {
         )
         .contentShape(Rectangle())
         .animation(.spring(response: 0.3, dampingFraction: 0.75), value: isEditingDevicePriority)
-        .help(isEditingDevicePriority ? "Done reordering" : "Reorder devices")
+        .help(isEditingDevicePriority ? "Done reordering" : (showDevices ? "Reorder devices" : "アプリを編集"))
     }
 
     // MARK: - Settings Button
@@ -337,36 +358,13 @@ struct MenuBarPopupView: View {
     @ViewBuilder
     private func mainContent(scrollProxy: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
-            // Devices section (tabbed: Output / Input)
-            devicesSection
-
+            if showDevices {
+                devicesSection
+            } else {
+                appsSection(scrollProxy: scrollProxy)
+            }
             Divider()
-                .padding(.vertical, DesignTokens.Spacing.xs)
-
-            // Apps section (active + pinned inactive + hidden in edit mode)
-            appsSection(scrollProxy: scrollProxy)
-
-            Divider()
-                .padding(.vertical, DesignTokens.Spacing.xs)
-
-            // Footer: support link + quit
             HStack {
-                Button {
-                    NSWorkspace.shared.open(DesignTokens.Links.support)
-                } label: {
-                    Label("Donate", systemImage: isSupportHovered ? "heart.fill" : "heart")
-                }
-                .buttonStyle(.plain)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(isSupportHovered ? Color(nsColor: .systemPink) : DesignTokens.Colors.textTertiary)
-                .onHover { hovering in
-                    withAnimation(DesignTokens.Animation.hover) {
-                        isSupportHovered = hovering
-                    }
-                }
-                .accessibilityLabel("Donate to Wolmix")
-                .help("Donate to Wolmix")
-
                 Spacer()
 
                 Button {
@@ -394,7 +392,7 @@ struct MenuBarPopupView: View {
     private var defaultOutputDeviceName: String {
         guard let uid = deviceVolumeMonitor.defaultDeviceUID,
               let device = sortedDevices.first(where: { $0.uid == uid }) else {
-            return "No Output"
+            return String(localized: "No Output")
         }
         return device.name
     }
@@ -403,7 +401,7 @@ struct MenuBarPopupView: View {
     private var defaultInputDeviceName: String {
         guard let uid = deviceVolumeMonitor.defaultInputDeviceUID,
               let device = sortedInputDevices.first(where: { $0.uid == uid }) else {
-            return "No Input"
+            return String(localized: "No Input")
         }
         return device.name
     }
@@ -1056,6 +1054,11 @@ struct MenuBarPopupView: View {
     // MARK: - Device Priority Edit
 
     private func toggleDevicePriorityEdit() {
+        if !showDevices {
+            isEditingDevicePriority.toggle()
+            editingDevices = false
+            return
+        }
         if isEditingDevicePriority {
             // Exiting edit mode: persist to the correct priority list and
             // collapse any expanded device detail (the inline body only lives
@@ -1070,6 +1073,7 @@ struct MenuBarPopupView: View {
             }
         } else {
             // Entering edit mode: use the full (unfiltered) device list so hidden devices are also shown.
+            editingDevices = true
             wasEditingInputDevices = showingInputDevices
             editableDeviceOrder = showingInputDevices
                 ? audioEngine.prioritySortedInputDevices
@@ -1080,6 +1084,7 @@ struct MenuBarPopupView: View {
 
     /// Persists the editable order to the correct priority list, preserving disconnected device positions.
     private func persistEditableOrder() {
+        guard editingDevices else { return }
         let connectedOrder = editableDeviceOrder.map(\.uid)
         if wasEditingInputDevices {
             audioEngine.settingsManager.mergeInputDevicePriorityOrder(
@@ -1229,8 +1234,8 @@ struct MenuBarPopupView: View {
     private func syncNavOrder() {
         let activeDevices = showingInputDevices ? sortedInputDevices : sortedDevices
         navModel.syncOrder(
-            activeDevices: activeDevices,
-            appPersistenceIDs: audioEngine.displayableApps.map(\.id),
+            activeDevices: showDevices ? activeDevices : [],
+            appPersistenceIDs: !showDevices && permission.status == .authorized ? audioEngine.displayableApps.map(\.id) : [],
             isEditingPriority: isEditingDevicePriority
         )
     }

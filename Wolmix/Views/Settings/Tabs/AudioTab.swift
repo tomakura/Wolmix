@@ -27,7 +27,36 @@ struct AudioTab: View {
             VStack(alignment: .leading, spacing: 24) {
                 volumeSection
                 devicesSection
-                OutputFallbackToggle(engine: audioEngine)
+                SettingsSection("出力の復元") {
+                    SettingsRow("固定出力の切断時に既定出力で再生",
+                                description: "オフの場合は無音で待機し、固定出力の再接続時に再生を再開します。") {
+                        OutputFallbackToggle(engine: audioEngine).labelsHidden()
+                            .toggleStyle(.switch).controlSize(.small)
+                    }
+                }
+                let restorable = sortedOutputDevices.filter { device in
+                    audioEngine.outputVolumeBackend(for: device.id) == .hardware &&
+                    deviceVolumeMonitor.autoDetectedOutputVolumeBackend(for: device.id) == .hardware &&
+                    deviceVolumeMonitor.volumes[device.id] != nil
+                }
+                if !restorable.isEmpty {
+                    SettingsSection("起動・再接続時に機器の音量を復元") {
+                        ForEach(restorable) { device in
+                            if device.id != restorable.first?.id { SettingsRowDivider() }
+                            HStack {
+                                Text(verbatim: device.name)
+                                Spacer()
+                                Toggle(device.name, isOn: Binding(
+                                    get: { settings.settings.restoredHardwareVolumes[device.uid] != nil },
+                                    set: { enabled in
+                                        settings.rememberHardwareVolume(enabled ? deviceVolumeMonitor.volumes[device.id] : nil,
+                                                                        uid: device.uid)
+                                    }))
+                                    .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                            }.padding(.horizontal, 16).frame(minHeight: 44)
+                        }
+                    }
+                }
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 20)

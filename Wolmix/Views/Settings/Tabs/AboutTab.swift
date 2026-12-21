@@ -39,6 +39,8 @@ struct AboutTab: View {
 
             Spacer()
 
+            UpdatesTab().padding(.bottom, 24)
+
             HStack(spacing: 8) {
                 AboutLinkChip(
                     label: "Donate",

@@ -12,7 +12,7 @@ struct SettingsRootView: View {
     let shortcutsRegistry: ShortcutsRegistry
 
     enum Section: String, Hashable, CaseIterable, Identifiable {
-        case general, audio, shortcuts, updates, about
+        case general, audio, shortcuts, about
         var id: Self { self }
     }
 
@@ -47,10 +47,6 @@ struct SettingsRootView: View {
             )
             .tabItem { Label("Shortcuts", systemImage: "command") }
             .tag(Section.shortcuts)
-
-            UpdatesTab()
-                .tabItem { Label("Updates", systemImage: "arrow.triangle.2.circlepath") }
-                .tag(Section.updates)
 
             AboutTab()
                 .tabItem { Label("About", systemImage: "info.circle") }

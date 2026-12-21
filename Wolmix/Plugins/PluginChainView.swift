@@ -23,6 +23,12 @@ struct PluginChainView: View {
                     }
                     if busy { ProgressView().controlSize(.small) }
                 }
+                if slots.isEmpty && !busy && message.isEmpty {
+                    Text(catalog.isEmpty ? LocalizedStringKey("スキャンして利用可能なエフェクトを探します。") :
+                        LocalizedStringKey("追加したエフェクトは上から順に処理されます。"))
+                        .font(.callout).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity).padding(.vertical, 32)
+                }
                 if !message.isEmpty {
                     Text(message).font(.caption).textSelection(.enabled)
                 }

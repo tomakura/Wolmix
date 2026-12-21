@@ -55,7 +55,7 @@ struct AboutLinkChip: View {
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(resolvedIconColor)
                     .contentTransition(.symbolEffect(.replace))
-                Text(label)
+                Text(LocalizedStringKey(label))
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(resolvedTextColor)
             }

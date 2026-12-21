@@ -223,7 +223,7 @@ struct DevicePicker: View {
             HStack(spacing: DesignTokens.Spacing.xs) {
                 HStack(spacing: DesignTokens.Spacing.xs) {
                     triggerIcon
-                    Text(triggerText)
+                    (isFollowingDefault && mode == .single ? Text("System Audio") : Text(verbatim: triggerText))
                         .font(.system(size: 11, weight: .medium))
                         .lineLimit(1)
                 }

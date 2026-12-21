@@ -4,11 +4,13 @@ struct ManualEQEditor: View {
     @Binding var profile: AutoEQProfile?
     let saved: AutoEQProfile?
     let processor: ManualEQProcessor?
+    var graphHeight: CGFloat = 360
     @State private var bypassed: AutoEQProfile?
     @State private var alternate: AutoEQProfile?
     @State private var comparing = false
     @State private var warn = false
 
+    @State private var dragging = false
     @State private var selection = 0
     @State private var pending = AutoEQFilter(type: .peaking, frequency: 1000, gainDB: 0, q: 1)
     private var index: Int { min(selection, max(0, value.filters.count - 1)) }
@@ -52,7 +54,7 @@ struct ManualEQEditor: View {
                 if let processor {
                     ManualSpectrum(processor: processor).id(ObjectIdentifier(processor))
                 }
-                plot.graph(selected: index)
+                plot.graph(selected: index, showValues: dragging)
                 if value.filters.isEmpty {
                     Text(profile == nil ? LocalizedStringKey("手動EQをオンにするとバンドを追加できます。") :
                             LocalizedStringKey("グラフをダブルクリックしてバンドを追加"))
@@ -63,10 +65,10 @@ struct ManualEQEditor: View {
                               update: { i, band in
                         guard value.filters.indices.contains(i) else { return }
                         profile?.filters[i] = band
-                    }, add: requestBand).padding(EQPlot.insets)
+                    }, add: requestBand, onDrag: { dragging = $0 }).padding(EQPlot.insets)
                 }
             }
-            .frame(height: 360)
+            .frame(height: graphHeight)
             .background(Color(red: 0.047, green: 0.059, blue: 0.076))
             .opacity(profile == nil ? 0.55 : 1)
             .help("ダブルクリックで追加、ドラッグで調整、点の上でスクロールしてQを変更")
@@ -81,10 +83,14 @@ struct ManualEQEditor: View {
                                     HStack(spacing: 8) {
                                         Text(String(i + 1)).font(.caption.bold())
                                             .foregroundStyle(tint)
-                                        Text(verbatim: "\(Int(band.frequency.rounded())) Hz")
+                                        FilterSymbol(type: band.type).stroke(tint, lineWidth: 1.5)
+                                            .frame(width: 16, height: 12)
+                                        Text(verbatim: band.frequency >= 1000 ?
+                                            String(format: "%g kHz", (band.frequency / 10).rounded() / 100) :
+                                            String(format: "%.0f Hz", band.frequency))
                                             .monospacedDigit().strikethrough(band.disabled == true)
                                     }
-                                    .frame(width: 110, height: 38)
+                                    .frame(width: 126, height: 38)
                                     .background(i == index ? tint.opacity(0.13) : .clear)
                                     .overlay(alignment: .top) {
                                         if i == index { Rectangle().fill(tint).frame(height: 2) }
@@ -143,6 +149,27 @@ struct ManualEQEditor: View {
     }
 }
 
+private struct FilterSymbol: Shape {
+    let type: AutoEQFilter.FilterType
+
+    func path(in rect: CGRect) -> Path {
+        let values: [CGFloat]
+        switch type {
+        case .peaking: values = [0.8, 0.8, 0.6, 0.1, 0.6, 0.8, 0.8]
+        case .notch: values = [0.2, 0.2, 0.25, 1, 0.25, 0.2, 0.2]
+        case .lowShelf: values = [0.1, 0.1, 0.2, 0.6, 0.8, 0.8]
+        case .highShelf: values = [0.8, 0.8, 0.6, 0.2, 0.1, 0.1]
+        case .lowPass: values = [0.2, 0.2, 0.2, 0.3, 0.6, 1]
+        case .highPass: values = [1, 0.6, 0.3, 0.2, 0.2, 0.2]
+        }
+        var path = Path()
+        path.addLines(values.enumerated().map { i, y in
+            CGPoint(x: rect.width * CGFloat(i) / CGFloat(values.count - 1), y: rect.height * y)
+        })
+        return path
+    }
+}
+
 private struct ManualBandRow: View {
     @Binding var band: AutoEQFilter
     let upper: Double
@@ -191,6 +218,12 @@ struct EQDialScale {
         return lo > 0 ? log(value / lo) / log(hi / lo) : (value - lo) / (hi - lo)
     }
 
+    func arc(_ value: Double) -> ClosedRange<Double> {
+        let origin = limits.lowerBound < 0 ? fraction(0) : 0
+        let end = fraction(value)
+        return (min(origin, end) * 0.75)...(max(origin, end) * 0.75)
+    }
+
     func value(_ position: Double) -> Double {
         let t = max(0, min(1, position))
         let lo = limits.lowerBound, hi = limits.upperBound
@@ -214,12 +247,17 @@ private struct EQDial: View {
             ZStack {
                 Circle().trim(from: 0, to: 0.75).stroke(.white.opacity(0.16), lineWidth: 3)
                     .rotationEffect(.degrees(135))
-                Circle().trim(from: 0, to: fraction * 0.75).stroke(tint, lineWidth: 3)
+                let arc = scale.arc(value)
+                Circle().trim(from: arc.lowerBound, to: arc.upperBound).stroke(tint, lineWidth: 3)
                     .rotationEffect(.degrees(135))
+                if limits.contains(0) {
+                    Rectangle().fill(.white).frame(width: 1, height: 6).offset(y: -29)
+                }
                 Circle().fill(.white.opacity(0.10)).padding(5)
                 Capsule().fill(.white).frame(width: 2, height: 13).offset(y: -14)
                     .rotationEffect(.degrees(-135 + fraction * 270))
             }.frame(width: 56, height: 56).contentShape(Circle())
+            .onTapGesture(count: 2) { value = limits.contains(0) ? 0 : (unit == "Hz" ? 1000 : 1) }
             .gesture(DragGesture(minimumDistance: 1).onChanged { drag in
                 let origin = start ?? fraction
                 start = origin
@@ -230,7 +268,7 @@ private struct EQDial: View {
             .accessibilityAdjustableAction { adjust(fraction + ($0 == .increment ? 0.01 : -0.01)) }
             VStack(alignment: .leading, spacing: 4) {
                 Text(unit).font(.caption.bold()).foregroundStyle(tint)
-                TextField(unit, value: $value, format: .number.grouping(.never).precision(.fractionLength(0...2)))
+                TextField(unit, value: $value, format: .number.grouping(.never).precision(.fractionLength(unit == "Q" ? 2 : (unit == "Hz" ? 0 : 1))))
                     .textFieldStyle(.plain).font(.system(size: 17, weight: .medium, design: .monospaced))
                     .frame(width: 84)
             }
@@ -358,7 +396,7 @@ struct EQPlot {
         return palette[i % palette.count]
     }
 
-    func graph(selected: Int) -> some View {
+    func graph(selected: Int, showValues: Bool) -> some View {
         Canvas { ctx, bounds in
             let margin = Self.insets
             let area = CGRect(x: margin.leading, y: margin.top,
@@ -426,6 +464,8 @@ struct EQPlot {
                 if i == selected {
                     ctx.stroke(Path(ellipseIn: CGRect(x: p.x - 14, y: p.y - 14, width: 28, height: 28)),
                                with: .color(color.opacity(0.7)), lineWidth: 1.5)
+                }
+                if i == selected && showValues {
                     let hz = String(format: "%.0f Hz", band.frequency)
                     let gain = band.hasGain ? String(format: "   %+.1f dB", band.gainDB) : ""
                     let label = hz + gain + String(format: "   Q %.2f", band.q)
@@ -457,6 +497,7 @@ struct PlotInput: NSViewRepresentable {
     let select: (Int) -> Void
     let update: (Int, AutoEQFilter) -> Void
     let add: (AutoEQFilter) -> Void
+    var onDrag: (Bool) -> Void = { _ in }
 
     func makeNSView(context: Context) -> Surface { Surface() }
     func updateNSView(_ view: Surface, context: Context) { view.input = self }
@@ -490,11 +531,15 @@ struct PlotInput: NSViewRepresentable {
 
         override func mouseDragged(with event: NSEvent) {
             guard let input, let i = dragging, input.plot.profile.filters.indices.contains(i) else { return }
+            input.onDrag(true)
             input.update(i, input.plot.moved(input.plot.profile.filters[i],
                          to: convert(event.locationInWindow, from: nil), size: bounds.size))
         }
 
-        override func mouseUp(with event: NSEvent) { dragging = nil }
+        override func mouseUp(with event: NSEvent) {
+            dragging = nil
+            input?.onDrag(false)
+        }
 
         override func scrollWheel(with event: NSEvent) {
             guard let input, let i = hit(convert(event.locationInWindow, from: nil)) else {

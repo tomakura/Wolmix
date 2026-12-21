@@ -9,13 +9,6 @@ struct LiquidGlassSlider: View {
     let showUnityMarker: Bool
     let onEditingChanged: ((Bool) -> Void)?
 
-    @State private var isEditing = false
-    @State private var isHovered = false
-
-    /// Show thumb only when hovering or dragging
-    private var showThumb: Bool {
-        isHovered || isEditing
-    }
 
     init(
         value: Binding<Double>,
@@ -67,20 +60,14 @@ struct LiquidGlassSlider: View {
                 }
 
                 // Native SwiftUI Slider - gets Liquid Glass thumb on macOS 26+
-                // Thumb only visible on hover/drag
                 Slider(value: $value, in: range) { editing in
-                    isEditing = editing
                     onEditingChanged?(editing)
                 }
                 .controlSize(.mini)
                 .tint(.clear)  // Hide native track, we draw our own
-                .opacity(showThumb ? 1 : 0.01)  // Nearly invisible when not hovered, but still interactive
             }
         }
         .frame(height: DesignTokens.Dimensions.sliderThumbHeight)
-        .onHover { hovering in
-            isHovered = hovering
-        }
     }
 }
 

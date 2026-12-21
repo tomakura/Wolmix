@@ -120,6 +120,56 @@ struct MixControlsTests {
                 }
             }
         }
+        let acc = AccessibilityPermissionService()
+        let status = MediaKeyStatus()
+        let visibility = PopupVisibilityService()
+        let hud = HUDWindowController(settingsManager: store, mediaKeyStatus: status, popupVisibility: visibility)
+        let keys = MediaKeyMonitor(decoder: IOKitMediaKeyDecoder(), audioEngine: engine, settingsManager: store, accessibility: acc, hudController: hud, popupVisibility: visibility, mediaKeyStatus: status)
+        let registry = ShortcutsRegistry(settings: store, popupController: MenuBarPopupController(), resolver: TargetAppResolver(ownBundleID: "jp.tomakura.Wolmix"), audioEngine: engine, hud: hud)
+        let monitor = try #require(engine.deviceVolumeMonitor as? DeviceVolumeMonitor)
+        func capture<V: View>(_ view: V, _ name: String, _ w: CGFloat, _ h: CGFloat) throws {
+            let content = view.environment(\.locale, Locale(identifier: "ja"))
+                .environment(\.colorScheme, .dark)
+                .frame(width: w, height: h, alignment: .top)
+                .background(Color(white: 0.13))
+            let host = NSHostingView(rootView: content)
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: w, height: h),
+                                  styleMask: .borderless, backing: .buffered, defer: false)
+            window.appearance = NSAppearance(named: .darkAqua)
+            window.contentView = host
+            host.layoutSubtreeIfNeeded()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            host.layoutSubtreeIfNeeded()
+            let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let data = try #require(bitmap.representation(using: .png, properties: [:]))
+            Attachment.record(data, named: "UI-\(name).png")
+        }
+        if let device = outputs.first(where: { $0.id == original }) {
+            engine.activateMix(device.uid)
+            // Presentation-only state. The actual engine never starts capture or observes this instance.
+            let displayPermission = AudioRecordingPermission()
+            displayPermission.status = .authorized
+            for (id, name, level) in [("com.apple.Safari", "Safari", 0.7),
+                                      ("com.apple.Music", "Music", 0.4),
+                                      ("com.apple.QuickTimePlayerX", "QuickTime Player", 0.6)] {
+                store.pinApp(id, info: PinnedAppInfo(persistenceIdentifier: id, displayName: name, bundleID: id))
+                store.setVolume(for: id, to: VolumeMapping.sliderToGain(level))
+            }
+            for devicesTab in [false, true] {
+                let popup = MenuBarPopupView(audioEngine: engine, deviceVolumeMonitor: monitor,
+                    permission: displayPermission, accessibility: acc, mediaKeyStatus: status,
+                    popupVisibility: visibility, hudController: hud, mediaKeyMonitor: keys, showDevices: devicesTab)
+                try capture(popup, devicesTab ? "devices" : "popup", store.appSettings.popupSize.dimensions.width, 398)
+            }
+            try capture(GeneralTab(settings: store, onResetAll: {}), "settings", 720, 610)
+            try capture(ShortcutsTab(settings: store, accessibility: acc, mediaKeyStatus: status,
+                                     mediaKeyMonitor: keys, shortcutsRegistry: registry), "keys", 720, 560)
+            try capture(AboutTab(), "about", 720, 560)
+            try capture(AudioTab(settings: store, audioEngine: engine, deviceVolumeMonitor: monitor), "audio", 720, 790)
+            try capture(MixEditor(engine: engine, effects: true), "fx", 940, 760)
+            try capture(MixEditor(engine: engine), "eq", 940, 760)
+        }
         #expect(try AudioObjectID.readDefaultOutputDevice() == original)
     }
 }
