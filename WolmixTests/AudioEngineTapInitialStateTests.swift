@@ -209,6 +209,19 @@ private final class TapBox {
 @MainActor
 struct AudioEngineTapInitialStateTests {
 
+    @Test("Reselecting the same correction invalidates earlier loads for that output only")
+    func correctionGeneration() {
+        let fix = makeFixture()
+        let uid = fix.device.uid
+        fix.engine.setAutoEQProfile(for: uid, profileID: "A")
+        let first = fix.engine.outputGenerations[uid]
+        fix.engine.setAutoEQProfile(for: "other", profileID: "B")
+        #expect(fix.engine.outputGenerations[uid] == first)
+        fix.engine.setAutoEQEnabled(for: uid, enabled: false)
+        fix.engine.setAutoEQProfile(for: uid, profileID: "A")
+        #expect(fix.engine.outputGenerations[uid] != first)
+    }
+
     // MARK: Single-knob derivation
 
     @Test("EQ settings persisted for this app land in TapInitialState.eqSettings")

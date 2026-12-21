@@ -29,6 +29,13 @@ final class AudioEngine {
     private(set) var graphError: String?
     private var loadingCorrections: [String: String] = [:]
 
+    @ObservationIgnored private(set) var outputGenerations: [String: UInt64] = [:]
+
+    private func invalidateCorrection(for uid: String) {
+        outputGenerations[uid, default: 0] &+= 1
+        loadingCorrections[uid] = nil
+    }
+
     func refreshMixGraph() {
         let controllers = taps.values.compactMap { $0 as? ProcessTapController }
         graphError = graph.synchronize(engine: self, taps: controllers)
@@ -37,11 +44,12 @@ final class AudioEngine {
                   autoEQProfileManager.profile(for: selection.profileID) == nil,
                   loadingCorrections[uid] != selection.profileID else { continue }
             let id = selection.profileID
+            let generation = outputGenerations[uid, default: 0]
             loadingCorrections[uid] = id
             Task { [weak self] in
                 guard let self else { return }
                 let result = await autoEQProfileManager.resolveProfile(for: id)
-                guard loadingCorrections[uid] == id else { return }
+                guard outputGenerations[uid, default: 0] == generation, loadingCorrections[uid] == id else { return }
                 loadingCorrections[uid] = nil
                 if result != nil { refreshMixGraph() }
             }
@@ -295,11 +303,12 @@ final class AudioEngine {
 
         if startMonitorsAutomatically {
             observeWake()
-            Task { @MainActor in
+            Task { @MainActor [self] in
                 if self.permission.status == .authorized {
                     self.processMonitor.start()
                 }
                 self.deviceMonitor.start()
+                for device in self.outputDevices { self.invalidateCorrection(for: device.uid) }
                 self.bluetoothDeviceMonitor.start()
 
                 #if !APP_STORE
@@ -618,6 +627,7 @@ final class AudioEngine {
     }
 
     func restoreOutputRoutesAfterWake() {
+        for device in outputDevices { invalidateCorrection(for: device.uid) }
         // UID may be unchanged while Core Audio has assigned a new device ID.
         (deviceMonitor as? AudioDeviceMonitor)?.refresh()
         (deviceVolumeMonitor as? DeviceVolumeMonitor)?.refreshOutputsAfterWake()
@@ -895,6 +905,7 @@ final class AudioEngine {
 
     /// Apply AutoEQ profile to all taps currently routed to the given device.
     private func applyAutoEQToTaps(for deviceUID: String) {
+        invalidateCorrection(for: deviceUID)
         defer { refreshMixGraph() }
         for tap in taps.values {
             guard tap.currentDeviceUID == deviceUID else { continue }
@@ -951,12 +962,13 @@ final class AudioEngine {
             return
         }
 
-        // Profile not loaded yet — fetch asynchronously
+        let generation = outputGenerations[deviceUID, default: 0]
         tap.updateAutoEQProfile(nil)
         Task { @MainActor in
             guard let profile = await autoEQProfileManager.resolveProfile(for: selection.profileID) else { return }
             // Verify tap still exists and is still routed to the same device
-            guard tap.currentDeviceUID == deviceUID else { return }
+            guard outputGenerations[deviceUID, default: 0] == generation,
+                  taps[tap.app.id] === tap, tap.currentDeviceUID == deviceUID else { return }
             guard let latestSelection = settingsManager.getAutoEQSelection(for: deviceUID),
                   latestSelection.profileID == selection.profileID,
                   latestSelection.isEnabled else { return }
@@ -1528,6 +1540,7 @@ final class AudioEngine {
 
     /// Called when device disappears - updates routing and switches taps immediately
     private func handleDeviceDisconnected(_ deviceUID: String, name deviceName: String) {
+        invalidateCorrection(for: deviceUID)
         if settingsManager.mixBook.current == deviceUID,
            let next = outputDevices.first(where: { $0.uid != deviceUID && $0.uid == deviceVolumeMonitor.defaultDeviceUID })
                 ?? outputDevices.first(where: { $0.uid != deviceUID }) {
@@ -1568,6 +1581,7 @@ final class AudioEngine {
     }
 
     private func handleDeviceConnected(_ deviceUID: String, name deviceName: String) {
+        invalidateCorrection(for: deviceUID)
         // Register newly connected device in priority list
         settingsManager.ensureDeviceInPriority(deviceUID)
 
@@ -1737,6 +1751,7 @@ final class AudioEngine {
 
     /// Called when system default output device changes - switches apps that follow default
     private func handleDefaultDeviceChanged(_ newDefaultUID: String) {
+        invalidateCorrection(for: newDefaultUID)
         // State machine: if we're waiting for macOS to auto-switch after a device connect,
         // check whether this change is the expected auto-switch or user intent.
         if case .pendingAutoSwitch(let pendingUID, let timeoutTask) = outputPriorityState {
@@ -2045,6 +2060,7 @@ final class AudioEngine {
     /// sample rate (A2DP↔SCO), so each tap's IOProc re-rates to match. Falls back to a full tap
     /// recreate if the in-controller recreation throws.
     private func handleOutputSampleRateChanged(uid: String, newRate: Double) async {
+        invalidateCorrection(for: uid)
         defer { refreshMixGraph() }
         logger.info("[RATE] Output \(uid, privacy: .public) → \(newRate, format: .fixed(precision: 0)) Hz — recreating affected taps (clean dip)")
         let affected = taps.filter { $0.value.currentDeviceUIDs.contains(uid) }
