@@ -101,8 +101,9 @@ private enum MixWindow {
         if window == nil {
             let panel = NSWindow(contentViewController: NSHostingController(rootView: MixEditor(engine: engine)))
             panel.title = "Wolmix · EQ & FX"
+            panel.appearance = NSAppearance(named: .darkAqua)
             panel.isReleasedWhenClosed = false
-            panel.setContentSize(NSSize(width: 620, height: 680))
+            panel.setContentSize(NSSize(width: 940, height: 760))
             panel.center()
             window = panel
         }
@@ -122,31 +123,35 @@ struct MixEditor: View {
             VStack(spacing: 0) {
                 HStack(alignment: .bottom) {
                     MixSelectors(engine: engine, uid: uid, slot: slot)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("処理対象").font(.caption).foregroundStyle(.secondary)
+                        Picker("処理対象", selection: $key) {
+                            Text("出力全体").tag("")
+                            ForEach(engine.apps) { app in
+                                Text(app.name).tag(app.persistenceIdentifier)
+                            }
+                        }.labelsHidden()
+                    }.frame(width: 170)
                     MixProfileControls(engine: engine, uid: uid, output: name, slot: slot).id(slot.id)
                 }.padding(16)
                 Divider()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
+                        StripEditor(engine: engine, uid: uid, id: slot.id, key: key)
+                            .id("\(slot.id):\(key)")
                         if let device = engine.outputDevices.first(where: { $0.uid == uid }),
                            engine.outputVolumeBackend(for: device.id) == .hardware,
                            engine.deviceVolumeMonitor.autoDetectedOutputVolumeBackend(for: device.id) == .hardware,
                            let level = engine.deviceVolumeMonitor.volumes[device.id] {
                             Toggle("起動・再接続時に機器の音量を復元", isOn: Binding(
                                 get: { store.settings.restoredHardwareVolumes[uid] != nil },
-                                set: { store.rememberHardwareVolume($0 ? level : nil, uid: uid) }))
+                                set: { store.rememberHardwareVolume($0 ? level : nil, uid: uid) })).padding(.horizontal, 20)
                         }
-                        Divider()
-                        Picker("処理対象", selection: $key) {
-                            Text("出力全体").tag("")
-                            ForEach(engine.apps) { app in
-                                Text(app.name).tag(app.persistenceIdentifier)
-                            }
-                        }
-                        StripEditor(engine: engine, uid: uid, id: slot.id, key: key)
-                            .id("\(slot.id):\(key)")
-                    }.padding(16)
+                    }.padding(.bottom, 16)
                 }
-            }.frame(minWidth: 580, minHeight: 480)
+            }.frame(minWidth: 840, minHeight: 560)
+            .background(Color(red: 0.105, green: 0.118, blue: 0.135))
+            .environment(\.colorScheme, .dark)
         }
     }
 }
@@ -197,6 +202,6 @@ private struct StripEditor: View {
                     snapshot.appEffects = effects
                 }
             }
-        }))
+        })).padding(.horizontal, 16)
     }
 }

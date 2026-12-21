@@ -108,10 +108,10 @@ struct MixControlsTests {
                     Attachment.record(png, named: "Controls-\(language).png")
                     let editor = NSHostingView(rootView: MixEditor(engine: engine)
                         .environment(\.locale, Locale(identifier: language))
-                        .frame(width: 620, height: 680)
+                        .frame(width: 940, height: 760)
                         .background(Color(nsColor: .windowBackgroundColor)))
                     window.contentView = editor
-                    window.setContentSize(NSSize(width: 620, height: 680))
+                    window.setContentSize(NSSize(width: 940, height: 760))
                     editor.layoutSubtreeIfNeeded()
                     let view = try #require(editor.bitmapImageRepForCachingDisplay(in: editor.bounds))
                     editor.cacheDisplay(in: editor.bounds, to: view)

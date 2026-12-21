@@ -15,6 +15,17 @@ struct ManualEQTests {
         return samples
     }
 
+    @Test func dialMapping() {
+        let hz = EQDialScale(limits: 20...20000)
+        let gain = EQDialScale(limits: -24...24)
+        let q = EQDialScale(limits: 0.1...20)
+        #expect(abs(hz.value(1.0 / 3) - 200) < 0.001)
+        #expect(gain.value(0.5) == 0)
+        #expect(gain.value(-1) == -24)
+        #expect(gain.value(2) == 24)
+        #expect(abs(q.value(q.fraction(1.4)) - 1.4) < 0.00001)
+    }
+
     @Test func plotMatchesAudioAndPointerCoordinates() {
         let size = CGSize(width: 540, height: 200)
         var profile = AutoEQProfile.manualDefault
