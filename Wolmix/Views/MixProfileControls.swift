@@ -6,7 +6,13 @@ struct MixProfileControls: View {
     let uid: String
     let output: String
     let slot: MixSlot
+    private enum Action: String, Identifiable {
+        case create = "新規", duplicate = "複製", rename = "改名"
+        var id: String { rawValue }
+    }
+    @State private var action: Action?
     @State private var label = ""
+    @State private var deleteFailed = false
     @State private var confirmingDelete = false
     @State private var message: String?
 
@@ -19,17 +25,11 @@ struct MixProfileControls: View {
         let book = store.mixBook
         let otherDevices = book.devices.keys.filter { $0 != uid }.sorted()
         let replacement = book.devices[uid]?.first { $0.id != slot.id }
-        HStack {
-            TextField("プロファイル名", text: $label)
-            Button("新規") { activate(store.addMix(label)) }
-            Button("複製") { activate(store.duplicateMix(label)) }
-            Button("改名") {
-                if store.renameMix(slot.id, to: label) {
-                    label = ""
-                    message = nil
-                } else { invalidName() }
-            }
-            Menu("その他") {
+        Menu("その他") {
+                Button("新規") { label = ""; action = .create }
+                Button("複製") { label = slot.name; action = .duplicate }
+                Button("改名") { label = slot.name; action = .rename }
+                Divider()
                 Button("書き出し…") { exportProfile() }
                 Button("読み込み…") { importProfile() }
                 Button("FineTuneの設定をコピー…") { importFineTune() }
@@ -47,18 +47,40 @@ struct MixProfileControls: View {
                 Divider()
                 Button("削除…", role: .destructive) { confirmingDelete = true }
                     .disabled(replacement == nil)
-            }.fixedSize()
-        }
+        }.fixedSize()
         .disabled(!isCurrent)
+        .alert("削除できませんでした。", isPresented: $deleteFailed) {}
+        .sheet(item: $action, onDismiss: { message = nil }) { operation in
+            VStack(alignment: .leading, spacing: 14) {
+                Text(LocalizedStringKey(operation.rawValue)).font(.headline)
+                TextField("プロファイル名", text: $label)
+                if let message { Text(message).foregroundStyle(.red).font(.caption) }
+                HStack {
+                    Spacer()
+                    Button("キャンセル") { action = nil; message = nil }.keyboardShortcut(.cancelAction)
+                    Button(LocalizedStringKey(operation.rawValue)) {
+                        guard isCurrent else { action = nil; return }
+                        switch operation {
+                        case .create: activate(store.addMix(label))
+                        case .duplicate: activate(store.duplicateMix(label))
+                        case .rename:
+                            guard store.renameMix(slot.id, to: label) else { invalidName(); return }
+                            message = nil
+                            action = nil
+                        }
+                    }.keyboardShortcut(.defaultAction)
+                    .disabled(label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || label.count > 64)
+                }
+            }.padding(20).frame(width: 340)
+        }
         .alert("「\(output)」の「\(slot.name)」を削除しますか？", isPresented: $confirmingDelete) {
             Button("削除", role: .destructive) {
                 guard isCurrent, let replacement else { return }
                 engine.activateMix(uid, id: replacement.id)
-                if !store.removeInactiveMix(slot.id) { message = String(localized: "削除できませんでした。") }
+                if !store.removeInactiveMix(slot.id) { deleteFailed = true }
             }
             Button("キャンセル", role: .cancel) {}
         }
-        if let message { Text(message).foregroundStyle(.red).font(.caption) }
     }
 
     private func invalidName() {
@@ -67,6 +89,7 @@ struct MixProfileControls: View {
 
     private func activate(_ id: UUID?) {
         guard let id else { invalidName(); return }
+        action = nil
         engine.activateMix(uid, id: id)
     }
 

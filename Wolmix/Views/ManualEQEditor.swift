@@ -43,18 +43,22 @@ struct ManualEQEditor: View {
                 }), format: .number.precision(.fractionLength(1)))
                     .monospacedDigit().frame(width: 54)
                 Text("dB")
-                Button("バンド追加", systemImage: "plus") {
-                    if (processor?.loadPercent ?? 0) >= 70 { warn = true }
-                    else { append() }
-                }
             }.disabled(profile == nil)
             if value.filters.isEmpty {
                 Text(profile == nil ? LocalizedStringKey("手動EQをオンにするとバンドを追加できます。") :
                     LocalizedStringKey("「バンド追加」で最初のフィルターを選んでください。"))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            ScrollView {
-                LazyVStack {
+            if !value.filters.isEmpty {
+                HStack {
+                    Text("種類").frame(width: 126, alignment: .leading)
+                    Text("Hz").frame(width: 88, alignment: .trailing)
+                    Text("Q").frame(width: 76, alignment: .trailing)
+                    Text("dB").frame(width: 76, alignment: .trailing)
+                    Spacer()
+                }.padding(.leading, 24).font(.caption).foregroundStyle(.secondary)
+                Divider()
+                VStack(spacing: 6) {
                     ForEach(Array(value.filters.enumerated()), id: \.offset) { index, band in
                         ManualBandRow(band: Binding(get: {
                             value.filters.indices.contains(index) ? value.filters[index] : band
@@ -67,9 +71,16 @@ struct ManualEQEditor: View {
                         }
                     }
                 }
-            }.frame(height: min(210, CGFloat(value.filters.count) * 34))
+            }
+            HStack {
+                Button("バンド追加", systemImage: "plus") {
+                    if (processor?.loadPercent ?? 0) >= 70 { warn = true }
+                    else { append() }
+                }
+                Spacer()
+            }.disabled(profile == nil)
         }
-        .padding().frame(width: 520)
+        .frame(maxWidth: .infinity)
         .alert("EQの処理負荷が高くなっています", isPresented: $warn) {
             Button("追加", action: append)
             Button("キャンセル", role: .cancel) {}
@@ -97,14 +108,14 @@ private struct ManualBandRow: View {
                 Text("Low Pass").tag(AutoEQFilter.FilterType.lowPass)
                 Text("High Pass").tag(AutoEQFilter.FilterType.highPass)
                 Text("Notch").tag(AutoEQFilter.FilterType.notch)
-            }.labelsHidden().frame(width: 110)
+            }.labelsHidden().frame(width: 126)
             field("Hz", $band.frequency, 20...upper)
             field("Q", $band.q, 0.1...20)
             if [.peaking, .lowShelf, .highShelf].contains(band.type) {
                 field("dB", Binding(get: { Double(band.gainDB) }, set: { band.gainDB = Float($0) }), -24...24)
             }
             Spacer()
-            Button("削除", systemImage: "trash", action: remove).labelStyle(.iconOnly)
+            Button("削除", systemImage: "trash", action: remove).labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.secondary)
         }
         .controlSize(.small)
     }
@@ -114,8 +125,8 @@ private struct ManualBandRow: View {
                               set: { value.wrappedValue = min(range.upperBound, max(range.lowerBound, $0)) })
         return HStack(spacing: 3) {
             TextField(unit, value: bounded, format: .number.grouping(.never).precision(.fractionLength(0...2)))
-                .frame(width: 53)
-            Text(unit)
+                .monospacedDigit().multilineTextAlignment(.trailing)
+                .frame(width: unit == "Hz" ? 88 : 76).accessibilityLabel(Text(unit))
         }
     }
 }

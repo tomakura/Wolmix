@@ -1,5 +1,30 @@
 import SwiftUI
 
+private struct MixSelectors: View {
+    let engine: AudioEngine
+    let uid: String
+    let slot: MixSlot
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("編集中の出力").font(.caption).foregroundStyle(.secondary)
+                Picker("編集中の出力", selection: Binding(get: { uid }, set: { engine.activateMix($0) })) {
+                    ForEach(engine.outputDevices) { output in Text(output.name).tag(output.uid) }
+                }.labelsHidden().pickerStyle(.menu).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text("プロファイル").font(.caption).foregroundStyle(.secondary)
+                Picker("プロファイル", selection: Binding(get: { slot.id }, set: { engine.activateMix(uid, id: $0) })) {
+                    ForEach(engine.settingsManager.mixBook.devices[uid] ?? []) { item in
+                        Text(item.name).tag(item.id)
+                    }
+                }.labelsHidden().pickerStyle(.menu).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }.lineLimit(1).truncationMode(.middle)
+    }
+}
+
 struct MixControls: View {
     let engine: AudioEngine
     let device: AudioDevice
@@ -17,57 +42,55 @@ struct MixControls: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("編集中の出力").font(.caption).foregroundStyle(.secondary)
-                    Menu(device.name) {
-                        ForEach(engine.outputDevices) { output in
-                            Button(output.name) { engine.activateMix(output.uid) }
-                        }
-                    }.accessibilityLabel("編集中の出力")
-                }.frame(maxWidth: .infinity, alignment: .leading)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("プロファイル").font(.caption).foregroundStyle(.secondary)
-                    Menu(slot.name) {
-                        ForEach(store.mixBook.devices[uid] ?? []) { item in
-                            Button(item.name) { engine.activateMix(uid, id: item.id) }
-                        }
-                    }.accessibilityLabel("プロファイル")
-                }.frame(maxWidth: .infinity, alignment: .leading)
+                MixSelectors(engine: engine, uid: uid, slot: slot)
                 Button("詳細…") { MixWindow.show(engine) }.keyboardShortcut("e", modifiers: .command)
                     .fixedSize()
             }.lineLimit(1).truncationMode(.middle)
-            HStack {
+            let software = engine.outputVolumeBackend(for: device.id) == .software
+            let volume = engine.deviceVolumeMonitor.volumes[device.id]
+            let gain = binding(\.outputGainDB, Float.zero)
+            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 5) {
+                GridRow {
+                    Text(software ? LocalizedStringKey("ソフトウェア") : LocalizedStringKey("機器音量"))
+                    Slider(value: Binding(get: { volume ?? 1 },
+                        set: { engine.deviceVolumeMonitor.setVolume(for: device.id, to: $0) }), in: 0...1)
+                        .accessibilityLabel(software ? Text("ソフトウェア音量") : Text("機器音量"))
+                        .disabled(!software && volume == nil)
+                    Text(volume.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? "—")
+                        .gridColumnAlignment(.trailing)
+                }
+                GridRow {
+                    Text("出力ゲイン")
+                    Slider(value: Binding(get: { gain.wrappedValue }, set: {
+                        gain.wrappedValue = ($0 * 2).rounded() / 2
+                    }), in: -60...24).accessibilityLabel("出力ゲイン")
+                    HStack(spacing: 4) {
+                        TextField("dB", value: Binding(get: { gain.wrappedValue }, set: {
+                            if $0.isFinite { gain.wrappedValue = min(24, max(-60, $0)) }
+                        }), format: .number.precision(.fractionLength(1)))
+                        .multilineTextAlignment(.trailing).frame(width: 50).accessibilityLabel("出力ゲイン")
+                        Text("dB").foregroundStyle(.secondary)
+                    }
+                }
+            }.monospacedDigit()
+            HStack(spacing: 14) {
                 if engine.deviceVolumeMonitor.defaultDeviceUID != uid {
                     Button("既定にする") { engine.setDefaultOutputDevice(device.id) }
-                } else { Text("既定出力") }
-                let software = engine.outputVolumeBackend(for: device.id) == .software
-                Text(software ? LocalizedStringKey("ソフトウェア") : LocalizedStringKey("機器音量"))
-                Slider(value: Binding(get: { engine.deviceVolumeMonitor.volumes[device.id] ?? 1 },
-                    set: { engine.deviceVolumeMonitor.setVolume(for: device.id, to: $0) }), in: 0...1)
-                    .accessibilityLabel(software ? Text("ソフトウェア音量") : Text("機器音量"))
-                    .disabled(!software && engine.deviceVolumeMonitor.volumes[device.id] == nil)
+                } else { Text("既定出力").foregroundStyle(.secondary) }
                 TimelineView(.periodic(from: .now, by: 1.0/20)) { _ in
-                    ProgressView(value: min(1, engine.strip(uid: uid, appKey: nil)?.level ?? 0))
-                        .frame(width: 58).accessibilityLabel("出力レベル")
+                    let level = min(1, max(0, engine.strip(uid: uid, appKey: nil)?.level ?? 0))
+                    Gauge(value: level) { EmptyView() }
+                        .gaugeStyle(.linearCapacity).frame(width: 88)
+                        .accessibilityLabel("出力レベル")
                 }
-            }
-            HStack {
-                let gain = binding(\.outputGainDB, Float.zero)
-                Text("出力ゲイン")
-                Slider(value: Binding(get: { gain.wrappedValue }, set: {
-                    gain.wrappedValue = ($0 * 2).rounded() / 2
-                }), in: -60...24).accessibilityLabel("出力ゲイン")
-                TextField("dB", value: Binding(get: { gain.wrappedValue }, set: {
-                    if $0.isFinite { gain.wrappedValue = min(24, max(-60, $0)) }
-                }), format: .number.precision(.fractionLength(1))).frame(width: 48)
-                Text("dB")
+                Spacer()
                 Toggle("ミュート", isOn: binding(\.outputMuted, false))
                 Toggle("全FX無効", isOn: binding(\.bypass, false))
             }
             if let error = store.storageError ?? engine.graphError {
                 Text(error).foregroundStyle(.red).textSelection(.enabled)
             }
-        }.font(.system(size: 12, weight: .medium)).controlSize(.small)
+        }.font(.system(size: 12)).controlSize(.small)
     }
 }
 
@@ -96,28 +119,33 @@ struct MixEditor: View {
         let book = store.mixBook
         if let uid = book.current, let slot = book.active(uid) {
             let name = engine.outputDevices.first { $0.uid == uid }?.name ?? uid
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("\(name) · \(slot.name)").font(.title3.bold())
+            VStack(spacing: 0) {
+                HStack(alignment: .bottom) {
+                    MixSelectors(engine: engine, uid: uid, slot: slot)
                     MixProfileControls(engine: engine, uid: uid, output: name, slot: slot).id(slot.id)
-                    if let device = engine.outputDevices.first(where: { $0.uid == uid }),
-                       engine.outputVolumeBackend(for: device.id) == .hardware,
-                       engine.deviceVolumeMonitor.autoDetectedOutputVolumeBackend(for: device.id) == .hardware,
-                       let level = engine.deviceVolumeMonitor.volumes[device.id] {
-                        Toggle("起動・再接続時に機器の音量を復元", isOn: Binding(
-                            get: { store.settings.restoredHardwareVolumes[uid] != nil },
-                            set: { store.rememberHardwareVolume($0 ? level : nil, uid: uid) }))
-                    }
-                    Divider()
-                    Picker("処理対象", selection: $key) {
-                        Text("出力全体").tag("")
-                        ForEach(engine.apps) { app in
-                            Text(app.name).tag(app.persistenceIdentifier)
+                }.padding(16)
+                Divider()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if let device = engine.outputDevices.first(where: { $0.uid == uid }),
+                           engine.outputVolumeBackend(for: device.id) == .hardware,
+                           engine.deviceVolumeMonitor.autoDetectedOutputVolumeBackend(for: device.id) == .hardware,
+                           let level = engine.deviceVolumeMonitor.volumes[device.id] {
+                            Toggle("起動・再接続時に機器の音量を復元", isOn: Binding(
+                                get: { store.settings.restoredHardwareVolumes[uid] != nil },
+                                set: { store.rememberHardwareVolume($0 ? level : nil, uid: uid) }))
                         }
-                    }
-                    StripEditor(engine: engine, uid: uid, id: slot.id, key: key)
-                        .id("\(slot.id):\(key)")
-                }.padding(20)
+                        Divider()
+                        Picker("処理対象", selection: $key) {
+                            Text("出力全体").tag("")
+                            ForEach(engine.apps) { app in
+                                Text(app.name).tag(app.persistenceIdentifier)
+                            }
+                        }
+                        StripEditor(engine: engine, uid: uid, id: slot.id, key: key)
+                            .id("\(slot.id):\(key)")
+                    }.padding(16)
+                }
             }.frame(minWidth: 580, minHeight: 480)
         }
     }
@@ -157,6 +185,7 @@ private struct StripEditor: View {
             }
         })
         ManualEQEditor(profile: manual, saved: key.isEmpty ? mix.manual : mix.appManual?[key], processor: engine.strip(uid: uid, appKey: key.isEmpty ? nil : key)?.manual)
+        Divider()
         PluginChainView(slots: Binding(get: {
             (key.isEmpty ? mix.outputEffects : mix.appEffects?[key]) ?? []
         }, set: { slots in
