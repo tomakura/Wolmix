@@ -49,11 +49,11 @@ struct AboutTab: View {
                     isPrimary: true
                 )
                 AboutLinkChip(
-                    label: "Star on GitHub",
+                    label: "Wolmix · GitHub",
                     icon: "star",
                     hoverIcon: "star.fill",
                     hoverColor: .yellow,
-                    url: URL(string: "https://github.com/ronitsingh10/FineTune")!
+                    url: URL(string: "https://github.com/tomakura/Wolmix")!
                 )
             }
 
@@ -67,7 +67,9 @@ struct AboutTab: View {
     private var footer: some View {
         HStack(spacing: 6) {
             Button {
-                NSWorkspace.shared.open(DesignTokens.Links.license)
+                if let url = Bundle.main.url(forResource: "Notices", withExtension: "txt") {
+                    NSWorkspace.shared.open(url)
+                }
             } label: {
                 Text("GPL-3.0")
             }
