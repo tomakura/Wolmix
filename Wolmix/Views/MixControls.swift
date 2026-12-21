@@ -16,19 +16,26 @@ struct MixControls: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Menu(device.name) {
-                    ForEach(engine.outputDevices) { output in
-                        Button(output.name) { engine.activateMix(output.uid) }
-                    }
-                }.accessibilityLabel("編集中の出力")
-                Menu(slot.name) {
-                    ForEach(store.mixBook.devices[uid] ?? []) { item in
-                        Button(item.name) { engine.activateMix(uid, id: item.id) }
-                    }
-                }.accessibilityLabel("プロファイル")
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("編集中の出力").font(.caption).foregroundStyle(.secondary)
+                    Menu(device.name) {
+                        ForEach(engine.outputDevices) { output in
+                            Button(output.name) { engine.activateMix(output.uid) }
+                        }
+                    }.accessibilityLabel("編集中の出力")
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("プロファイル").font(.caption).foregroundStyle(.secondary)
+                    Menu(slot.name) {
+                        ForEach(store.mixBook.devices[uid] ?? []) { item in
+                            Button(item.name) { engine.activateMix(uid, id: item.id) }
+                        }
+                    }.accessibilityLabel("プロファイル")
+                }.frame(maxWidth: .infinity, alignment: .leading)
                 Button("詳細…") { MixWindow.show(engine) }.keyboardShortcut("e", modifiers: .command)
-            }
+                    .fixedSize()
+            }.lineLimit(1).truncationMode(.middle)
             HStack {
                 if engine.deviceVolumeMonitor.defaultDeviceUID != uid {
                     Button("既定にする") { engine.setDefaultOutputDevice(device.id) }
@@ -46,7 +53,10 @@ struct MixControls: View {
             }
             HStack {
                 let gain = binding(\.outputGainDB, Float.zero)
-                Slider(value: gain, in: -60...24, step: 0.5).accessibilityLabel("出力ゲイン")
+                Text("出力ゲイン")
+                Slider(value: Binding(get: { gain.wrappedValue }, set: {
+                    gain.wrappedValue = ($0 * 2).rounded() / 2
+                }), in: -60...24).accessibilityLabel("出力ゲイン")
                 TextField("dB", value: Binding(get: { gain.wrappedValue }, set: {
                     if $0.isFinite { gain.wrappedValue = min(24, max(-60, $0)) }
                 }), format: .number.precision(.fractionLength(1))).frame(width: 48)
@@ -78,7 +88,7 @@ private enum MixWindow {
     }
 }
 
-private struct MixEditor: View {
+struct MixEditor: View {
     let engine: AudioEngine
     @State private var key = ""
     private var store: SettingsManager { engine.settingsManager }

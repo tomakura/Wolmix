@@ -29,7 +29,7 @@ struct ManualEQEditor: View {
                 })) {
                     Text("A").tag(false)
                     Text("B").tag(true)
-                }.pickerStyle(.segmented).frame(width: 128).disabled(profile == nil)
+                }.pickerStyle(.segmented).frame(width: 174).disabled(profile == nil)
             }
             if let processor {
                 ManualSpectrum(processor: processor).id(ObjectIdentifier(processor))
@@ -48,6 +48,11 @@ struct ManualEQEditor: View {
                     else { append() }
                 }
             }.disabled(profile == nil)
+            if value.filters.isEmpty {
+                Text(profile == nil ? LocalizedStringKey("手動EQをオンにするとバンドを追加できます。") :
+                    LocalizedStringKey("「バンド追加」で最初のフィルターを選んでください。"))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             ScrollView {
                 LazyVStack {
                     ForEach(Array(value.filters.enumerated()), id: \.offset) { index, band in
@@ -62,7 +67,7 @@ struct ManualEQEditor: View {
                         }
                     }
                 }
-            }.frame(height: 210)
+            }.frame(height: min(210, CGFloat(value.filters.count) * 34))
         }
         .padding().frame(width: 520)
         .alert("EQの処理負荷が高くなっています", isPresented: $warn) {

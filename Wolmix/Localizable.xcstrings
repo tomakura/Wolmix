@@ -3953,6 +3953,22 @@
         }
       }
     },
+    "「バンド追加」で最初のフィルターを選んでください。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Add Band to set up your first filter."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「バンド追加」で最初のフィルターを選んでください。"
+          }
+        }
+      }
+    },
     "その他": {
       "localizations": {
         "en": {
@@ -4605,6 +4621,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "手動EQの処理負荷が高くなっています"
+          }
+        }
+      }
+    },
+    "手動EQをオンにするとバンドを追加できます。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on Manual EQ to add bands."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手動EQをオンにするとバンドを追加できます。"
           }
         }
       }
