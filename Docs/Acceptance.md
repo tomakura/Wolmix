@@ -1,11 +1,11 @@
 # Wolmix 0.1.0 受入試験記録
 
-2026年12月21日、Apple Silicon搭載MacBook Pro、macOS 27.3、Xcode 27.3。アプリのソースは `834af62`。仕様書第6節の実機試験が一部残っているため、安定版の発行は保留。
+2026年12月21日、Apple Silicon搭載MacBook Pro、macOS 27.3、Xcode 27.3。アプリのソースは `d8dfd75`。仕様書第6節の実機試験が一部残っているため、安定版の発行は保留。
 
 ## 自動試験と配布物
 
 - `TEST_RUNNER_WOLMIX_HAL_CHECK=1 TEST_RUNNER_WOLMIX_LAYOUT_CHECK=1 bash Tools/mac-check.sh` が成功。xcresultの集計で791件成功、失敗・スキップともに0件。内蔵出力の短時間試験を含む。画面外描画で編集対象を変更しても既定出力が維持されることを確認。
-- Release構成のZIPを展開し、アドホック署名、日英リソース、ライセンス表示、本体とヘルパーのリンク先を確認。ZIPのSHA-256は `80efe2351abb392e2fc2c32d149789503e742030667384bfa7cc31489e753bc6`。
+- Release構成のZIPを展開し、アドホック署名、日英リソース、ライセンス表示、本体とヘルパーのリンク先を確認。ZIPのSHA-256は `8c45b918f5e3ef0b0fa3dc6f474f67acf94fd7bf80f046994a3efed0cc8cc1ee`。
 - 展開したアプリで `Tools/PluginHost/check.sh` を実行。AULowpassとOTT.vst3でインパルス応答を確認。転送は各1,024サンプル、プラグイン報告値は順に0、2サンプル。物理入出力間の遅延は未測定。
 - 上流はFineTuneの `2285279d36d3f8115c1c2d4aecd904f1bdf96a51`。改変履歴はGitに記録。対応ソースには本体、FluidMenuBarExtra、KeyboardShortcuts、JUCEと同梱VST3 SDKを含める。
 
