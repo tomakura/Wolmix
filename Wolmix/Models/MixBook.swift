@@ -15,6 +15,16 @@ struct MixSnapshot: Codable, Equatable {
     var disabledManualApps: Set<String>?
     var appEffects: [String: [PluginSlot]]?
     var outputEffects: [PluginSlot]?
+
+    mutating func removeTemporaryApps() {
+        volumes.removeTemporaryApps()
+        boosts.removeTemporaryApps()
+        mutes.removeTemporaryApps()
+        curves.removeTemporaryApps()
+        appManual?.removeTemporaryApps()
+        disabledManualApps = disabledManualApps?.filter(isPersistentAppKey)
+        appEffects?.removeTemporaryApps()
+    }
 }
 
 struct MixSlot: Codable, Identifiable {
@@ -104,7 +114,9 @@ struct MixArchive: Codable {
     func encode() throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try encoder.encode(self)
+        var clean = mix
+        clean.removeTemporaryApps()
+        return try encoder.encode(MixArchive(version: version, name: name, mix: clean))
     }
 
     static func read(_ data: Data) throws -> Self {
@@ -134,5 +146,15 @@ struct MixArchive: Codable {
             }
         }
         return archive
+    }
+}
+
+nonisolated func isPersistentAppKey(_ key: String) -> Bool {
+    !key.isEmpty && !key.hasPrefix("session:") && !key.hasPrefix("name:")
+}
+
+extension Dictionary where Key == String {
+    nonisolated mutating func removeTemporaryApps() {
+        for key in keys where !isPersistentAppKey(key) { removeValue(forKey: key) }
     }
 }

@@ -9,6 +9,7 @@ struct AudioApp: Identifiable, Hashable {
     let icon: NSImage
     let bundleID: String?
     let isHelperBacked: Bool
+    let persistenceIdentifier: String
 
     init(
         id: pid_t,
@@ -16,7 +17,8 @@ struct AudioApp: Identifiable, Hashable {
         name: String,
         icon: NSImage,
         bundleID: String?,
-        isHelperBacked: Bool = false
+        isHelperBacked: Bool = false,
+        executableURL: URL? = nil
     ) {
         self.id = id
         self.processObjectIDs = processObjectIDs
@@ -24,10 +26,14 @@ struct AudioApp: Identifiable, Hashable {
         self.icon = icon
         self.bundleID = bundleID
         self.isHelperBacked = isHelperBacked
-    }
-
-    var persistenceIdentifier: String {
-        bundleID ?? "name:\(name)"
+        if let bundleID, !bundleID.isEmpty {
+            persistenceIdentifier = bundleID
+        } else if let url = executableURL, url.isFileURL {
+            persistenceIdentifier = "executable:" + url.resolvingSymlinksInPath().path
+        } else {
+            // Process objects only identify this live session. Never serialize them.
+            persistenceIdentifier = "session:\(id):\(processObjectIDs.first ?? 0)"
+        }
     }
 
     func hash(into hasher: inout Hasher) {

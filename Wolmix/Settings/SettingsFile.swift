@@ -32,7 +32,26 @@ nonisolated struct SettingsFile: Sendable {
     }
 
     func write(_ value: SettingsManager.Settings) throws {
-        let data = try JSONEncoder().encode(value)
+        var clean = value
+        clean.appVolumes.removeTemporaryApps()
+        clean.appBoosts.removeTemporaryApps()
+        clean.appMutes.removeTemporaryApps()
+        clean.appEQSettings.removeTemporaryApps()
+        clean.appDeviceRouting.removeTemporaryApps()
+        clean.appSelectedDeviceUIDs.removeTemporaryApps()
+        clean.appDeviceSelectionMode.removeTemporaryApps()
+        clean.pinnedApps = clean.pinnedApps.filter(isPersistentAppKey)
+        clean.ignoredApps = clean.ignoredApps.filter(isPersistentAppKey)
+        clean.pinnedAppInfo.removeTemporaryApps()
+        clean.ignoredAppInfo.removeTemporaryApps()
+        for uid in clean.book.devices.keys {
+            clean.book.devices[uid] = clean.book.devices[uid]?.map { slot in
+                var copy = slot
+                copy.mix.removeTemporaryApps()
+                return copy
+            }
+        }
+        let data = try JSONEncoder().encode(clean)
         let fm = FileManager.default
         try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         if fm.fileExists(atPath: url.path) {

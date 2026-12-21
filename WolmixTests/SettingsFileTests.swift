@@ -30,3 +30,25 @@ import Testing
         #expect(try Data(contentsOf: url) == bytes)
     }
 }
+
+extension SettingsFileTests {
+    @Test func neverPersistTemporaryAppIdentity() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = SettingsManager(directory: dir)
+        #expect(store.selectMix("speaker"))
+        store.setVolume(for: "session:82:2", to: 0.3)
+        store.setMute(for: "name:Unknown", to: true)
+        store.setDeviceRouting(for: "session:82:2", deviceUID: "USB")
+        store.setVolume(for: "executable:/usr/bin/sample", to: 0.6)
+        let archive = try #require(store.currentArchive())
+        let copy = try MixArchive.read(archive.encode())
+        #expect(copy.mix.volumes == ["executable:/usr/bin/sample": 0.6])
+        #expect(copy.mix.mutes.isEmpty)
+        store.flushSync()
+        #expect(store.getVolume(for: "session:82:2") == 0.3)
+        let restored = SettingsManager(directory: dir)
+        #expect(restored.liveMix == copy.mix)
+        #expect(restored.getDeviceRouting(for: "session:82:2") == nil)
+    }
+}

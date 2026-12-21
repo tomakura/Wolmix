@@ -201,6 +201,15 @@ final class AudioProcessMonitor: AudioProcessMonitoring {
         }
     }
 
+    private func executableURL(for pid: pid_t) -> URL? {
+        var bytes = [CChar](repeating: 0, count: 4096)
+        let count = proc_pidpath(pid, &bytes, UInt32(bytes.count))
+        guard count > 0 else { return nil }
+        return bytes.withUnsafeBufferPointer { buffer in
+            URL(fileURLWithFileSystemRepresentation: buffer.baseAddress!, isDirectory: false, relativeTo: nil)
+        }
+    }
+
     private func refresh() {
         do {
             let processIDs = try AudioObjectID.readProcessList()
@@ -238,6 +247,9 @@ final class AudioProcessMonitor: AudioProcessMonitoring {
                 // Skip system daemons (siri, coreaudio, etc.) - they shouldn't appear in the apps list
                 if isSystemDaemon(bundleID: bundleID, name: name) { continue }
 
+                let executable = bundleID?.isEmpty == false ? nil :
+                    (resolvedApp?.executableURL ?? executableURL(for: parentPID))
+
                 // Merge helper process objectIDs into parent app entry
                 if let existing = appsByPID[parentPID] {
                     if !existing.processObjectIDs.contains(objectID) {
@@ -250,7 +262,8 @@ final class AudioProcessMonitor: AudioProcessMonitoring {
                             name: existing.name,
                             icon: existing.icon,
                             bundleID: existing.bundleID,
-                            isHelperBacked: existing.isHelperBacked || isHelper
+                            isHelperBacked: existing.isHelperBacked || isHelper,
+                            executableURL: executable
                         )
                     }
                 } else {
@@ -260,7 +273,8 @@ final class AudioProcessMonitor: AudioProcessMonitoring {
                         name: name,
                         icon: icon,
                         bundleID: bundleID,
-                        isHelperBacked: isHelper
+                        isHelperBacked: isHelper,
+                        executableURL: executable
                     )
                 }
             }
