@@ -4,6 +4,34 @@ import Testing
 
 @MainActor
 struct WolmixProfileTests {
+    @Test func rapidEditsAndSwitches() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = SettingsManager(directory: dir)
+        var times = [UInt64]()
+        var expected = [String: Float]()
+        for i in 0..<100 {
+            let uid = i.isMultiple(of: 2) ? "builtin" : "usb"
+            let start = DispatchTime.now().uptimeNanoseconds
+            let selected = store.selectMix(uid)
+            times.append(DispatchTime.now().uptimeNanoseconds - start)
+            #expect(selected)
+            for step in 0..<10 {
+                let volume = Float(i * 10 + step) / 1000
+                store.setVolume(for: "chrome", to: volume)
+                expected[uid] = volume
+            }
+        }
+        store.flushSync()
+        let restored = SettingsManager(directory: dir)
+        for (uid, volume) in expected {
+            #expect(restored.snapshot(for: uid).volumes["chrome"] == volume)
+        }
+        times.sort()
+        let stats = "100 switches (ns) median=\(times[49]) p95=\(times[94]) max=\(times[99])"
+        Attachment.record(Data(stats.utf8), named: "switches.txt")
+    }
+
     @Test func restoreAfterRestart() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
