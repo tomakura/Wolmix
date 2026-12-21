@@ -216,8 +216,7 @@ private struct EQDial: View {
                     .rotationEffect(.degrees(135))
                 Circle().trim(from: 0, to: fraction * 0.75).stroke(tint, lineWidth: 3)
                     .rotationEffect(.degrees(135))
-                Circle().fill(LinearGradient(colors: [.white.opacity(0.19), .white.opacity(0.045)],
-                                            startPoint: .top, endPoint: .bottom)).padding(5)
+                Circle().fill(.white.opacity(0.10)).padding(5)
                 Capsule().fill(.white).frame(width: 2, height: 13).offset(y: -14)
                     .rotationEffect(.degrees(-135 + fraction * 270))
             }.frame(width: 56, height: 56).contentShape(Circle())
