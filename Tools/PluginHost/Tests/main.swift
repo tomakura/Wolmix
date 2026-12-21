@@ -2,6 +2,26 @@
 import Foundation
 
 let chain = PluginChain()
+// Reopen the persisted slot in a fresh process without touching installed plug-ins.
+if CommandLine.arguments.dropFirst().first == "--reopen" {
+    let file = URL(fileURLWithPath: CommandLine.arguments[2])
+    let saved = try Data(contentsOf: file)
+    let slot = try JSONDecoder().decode(PluginSlot.self, from: saved)
+    UserDefaults.standard.register(defaults: [PluginDescriptor.cacheKey: Data("[]".utf8)])
+    chain.configure([slot], sampleRate: 48000)
+    var dry: [Float] = [0.25, -0.5]
+    chain.process(&dry, frames: 1)
+    precondition(dry == [0.25, -0.5] && chain.latencyFrames == 0)
+    let catalog = try Data(contentsOf: file.appendingPathExtension("catalog"))
+    UserDefaults.standard.register(defaults: [PluginDescriptor.cacheKey: catalog])
+    NotificationCenter.default.post(name: PluginDescriptor.catalogChanged, object: nil)
+    for _ in 0..<500 where chain.latencyFrames == 0 { usleep(10000) }
+    precondition(chain.latencyFrames >= 1024)
+    let unchanged = try Data(contentsOf: file)
+    precondition(saved == unchanged)
+    print(slot.name, "restart, missing catalog, dry bypass and reload passed")
+    exit(0)
+}
 var candidates = [("AU", "AudioUnit:Effects/aufx,lpas,appl")]
 if CommandLine.arguments.count > 1 { candidates.append(("VST3", CommandLine.arguments[1])) }
 for (format, path) in candidates {
@@ -16,6 +36,13 @@ for (format, path) in candidates {
     let encoded = try JSONEncoder().encode(slot)
     let restored = try JSONDecoder().decode(PluginSlot.self, from: encoded)
     precondition(slot == restored)
+    let executable = URL(fileURLWithPath: CommandLine.arguments[0])
+    let file = executable.deletingLastPathComponent().appendingPathComponent(slot.id.uuidString)
+    try encoded.write(to: file)
+    try data.write(to: file.appendingPathExtension("catalog"))
+    let restart = try Process.run(executable, arguments: ["--reopen", file.path])
+    restart.waitUntilExit()
+    precondition(restart.terminationStatus == 0)
     UserDefaults.standard.register(defaults: [PluginDescriptor.cacheKey: Data("[]".utf8)])
     chain.configure([restored], sampleRate: 48000)
     precondition(chain.latencyFrames == 0)
