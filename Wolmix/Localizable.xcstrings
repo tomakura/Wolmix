@@ -1,6 +1,38 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "グラフをダブルクリックしてバンドを追加": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Double-click the graph to add a band"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グラフをダブルクリックしてバンドを追加"
+          }
+        }
+      }
+    },
+    "ダブルクリックで追加、ドラッグで調整、点の上でスクロールしてQを変更": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Double-click to add, drag to adjust, scroll over a point to change Q"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダブルクリックで追加、ドラッグで調整、点の上でスクロールしてQを変更"
+          }
+        }
+      }
+    },
     "%@ %@ 終了コード %d": {
       "localizations": {
         "en": {

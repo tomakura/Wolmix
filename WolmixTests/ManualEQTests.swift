@@ -15,6 +15,28 @@ struct ManualEQTests {
         return samples
     }
 
+    @Test func plotMatchesAudioAndPointerCoordinates() {
+        let size = CGSize(width: 540, height: 200)
+        var profile = AutoEQProfile.manualDefault
+        let band = AutoEQFilter(type: .peaking, frequency: 1000, gainDB: 6, q: 1)
+        profile.filters = [band]
+        profile.preampDB = -2
+        for rate in [44100.0, 48000, 96000] {
+            let plot = EQPlot(profile: profile, rate: rate)
+            let processor = ManualEQProcessor(sampleRate: rate)
+            processor.updateProfile(profile)
+            let peak = render(processor, rate: rate).suffix(4096).max()!
+            #expect(abs(plot.response(1000) - 20 * log10(Double(peak))) < 0.02)
+            let restored = plot.moved(band, to: plot.point(band, size), size: size)
+            #expect(abs(restored.frequency - 1000) < 0.001)
+            #expect(restored.gainDB == 6)
+            let edge = plot.moved(band, to: CGPoint(x: -10, y: 400), size: size)
+            #expect(edge.frequency == 20 && edge.gainDB == -24)
+        }
+        profile.filters[0].disabled = true
+        #expect(EQPlot(profile: profile, rate: 48000).response(1000) == -2)
+    }
+
     @Test func centerAndIsolation() {
         let eq = ManualEQProcessor(sampleRate: 48000)
         var profile = AutoEQProfile.manualDefault
