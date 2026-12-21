@@ -1,11 +1,11 @@
 # Wolmix 0.1.0 受入試験記録
 
-2026年12月21日、Apple Silicon搭載MacBook Pro、macOS 27.3、Xcode 27.3。アプリのソースは `6e4a6d3`。仕様書第6節の実機試験が一部残っているため、安定版の発行は保留。
+2026年12月21日、Apple Silicon搭載MacBook Pro、macOS 27.3、Xcode 27.3。アプリのソースは `e1d5aff`。仕様書第6節の実機試験が一部残っているため、安定版の発行は保留。
 
 ## 自動試験と配布物
 
-- `TEST_RUNNER_WOLMIX_HAL_CHECK=1 TEST_RUNNER_WOLMIX_LAYOUT_CHECK=1 bash Tools/mac-check.sh` が成功。xcresultの集計で788件成功、失敗・スキップともに0件。内蔵出力の短時間試験を含む。画面外描画で編集対象を変更しても既定出力が維持されることを確認。
-- Release構成のZIPを展開し、アドホック署名、日英リソース、ライセンス表示、本体とヘルパーのリンク先を確認。ZIPのSHA-256は `f922b8e459051239b4dcf04f0c745a326963bf3928c07a5efe50205a065c5f6c`。
+- `TEST_RUNNER_WOLMIX_HAL_CHECK=1 TEST_RUNNER_WOLMIX_LAYOUT_CHECK=1 bash Tools/mac-check.sh` が成功。xcresultの集計で790件成功、失敗・スキップともに0件。内蔵出力の短時間試験を含む。画面外描画で編集対象を変更しても既定出力が維持されることを確認。
+- Release構成のZIPを展開し、アドホック署名、日英リソース、ライセンス表示、本体とヘルパーのリンク先を確認。ZIPのSHA-256は `1d8b5422fafa9451c56cd5307bff969367e5274c32e27447c39f51d408cfa367`。
 - 展開したアプリで `Tools/PluginHost/check.sh` を実行。AULowpassとOTT.vst3でインパルス応答を確認。転送は各1,024サンプル、プラグイン報告値は順に0、2サンプル。物理入出力間の遅延は未測定。
 - 上流はFineTuneの `2285279d36d3f8115c1c2d4aecd904f1bdf96a51`。改変履歴はGitに記録。対応ソースには本体、FluidMenuBarExtra、KeyboardShortcuts、JUCEと同梱VST3 SDKを含める。
 
@@ -38,3 +38,4 @@
 - 2出力の保存先を交互に100回切り替え、音量を計1,000回編集。再読み込み後の最終値は両方とも一致。Debug構成でselectMixの所要時間は中央値0.491 ms、95パーセンタイル0.674 ms、最大0.772 ms。実機の出力変更や音声復帰に要する時間は含まない。
 - AULowpassとOTTの状態をファイルに保存。別プロセスでカタログが空の状態から開き、入力と出力の一致、再登録後の処理段の復帰を確認。実際のプラグインファイルは移動していない。
 - 日本語と英語で470 ptの出力操作部と620 × 680 ptの詳細画面をAppKitで画面外描画し、6種類のフィルターと操作欄を確認。
+- グラフ式EQのAppKitビューにテストイベントを送り、点の選択、ドラッグ、ダブルクリックによる追加、ホイールでのQ変更と上下限を検証。44.1、48、96 kHzの合成信号で1 kHzのグラフ応答とDSPの出力が0.02 dB以内で一致。実機のクロック切替や実アプリの音声取り込みは含まない。
