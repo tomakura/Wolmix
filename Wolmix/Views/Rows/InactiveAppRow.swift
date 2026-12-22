@@ -5,7 +5,7 @@ import SwiftUI
 /// Similar to AppRow but:
 /// - Uses PinnedAppInfo instead of AudioApp
 /// - VU meter always shows 0 (no audio level polling)
-/// - Slightly dimmed appearance to indicate inactive state
+/// - Explicit status keeps the editable controls at full contrast
 /// - All settings (volume/mute/EQ/device) work normally and are persisted
 struct InactiveAppRow: View {
     let appInfo: PinnedAppInfo
@@ -36,6 +36,7 @@ struct InactiveAppRow: View {
     let onRenameUserPreset: (UUID, String) -> Void
     let isEQExpanded: Bool
     let onEQToggle: () -> Void
+    let onOpenParametricEQ: () -> Void
     let isFocused: Bool
 
     @State private var localEQSettings: EQSettings
@@ -69,6 +70,7 @@ struct InactiveAppRow: View {
         onRenameUserPreset: @escaping (UUID, String) -> Void = { _, _ in },
         isEQExpanded: Bool = false,
         onEQToggle: @escaping () -> Void = {},
+        onOpenParametricEQ: @escaping () -> Void = {},
         isFocused: Bool = false
     ) {
         self.appInfo = appInfo
@@ -99,6 +101,7 @@ struct InactiveAppRow: View {
         self.onRenameUserPreset = onRenameUserPreset
         self.isEQExpanded = isEQExpanded
         self.onEQToggle = onEQToggle
+        self.onOpenParametricEQ = onOpenParametricEQ
         self.isFocused = isFocused
         self._localEQSettings = State(initialValue: eqSettings)
     }
@@ -112,38 +115,16 @@ struct InactiveAppRow: View {
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .frame(width: DesignTokens.Dimensions.rowContentHeight - 4, height: DesignTokens.Dimensions.rowContentHeight - 4)
+                    .accessibilityHidden(true)
 
-                // App name + optional routing subtitle (hidden when the app is on
-                // system default).
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(appInfo.displayName)
-                        .font(DesignTokens.Typography.rowName)
-                        .lineLimit(1)
-                        .help(appInfo.displayName)
-                        .foregroundStyle(DesignTokens.Colors.textPrimary)
-
-                    if let subtitle = DevicePicker.routingSubtitle(
-                        devices: devices,
-                        selectedDeviceUID: selectedDeviceUID ?? defaultDeviceUID ?? "",
-                        selectedDeviceUIDs: selectedDeviceUIDs,
-                        isFollowingDefault: isFollowingDefault,
-                        mode: deviceSelectionMode
-                    ) {
-                        Text(subtitle)
-                            .font(.system(size: 9))
-                            .foregroundStyle(DesignTokens.Colors.textTertiary)
-                            .lineLimit(1)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                // Shared controls section (VU meter always 0 for inactive apps)
                 AppRowControls(
+                    appName: appInfo.displayName,
+                    isInactive: true,
                     volume: volume,
                     isMuted: isMuted,
                     devices: devices,
                     deviceIconOverrides: deviceIconOverrides,
-                    selectedDeviceUID: selectedDeviceUID ?? defaultDeviceUID ?? "",
+                    selectedDeviceUID: selectedDeviceUID ?? "",
                     selectedDeviceUIDs: selectedDeviceUIDs,
                     isFollowingDefault: isFollowingDefault,
                     defaultDeviceUID: defaultDeviceUID,
@@ -158,11 +139,11 @@ struct InactiveAppRow: View {
                     onDeviceModeChange: onDeviceModeChange,
                     onSelectFollowDefault: onSelectFollowDefault,
                     onEQToggle: onEQToggle,
+                    onOpenParametricEQ: onOpenParametricEQ,
                     isRowFocused: isFocused
                 )
             }
             .frame(height: DesignTokens.Dimensions.rowContentHeight)
-            .opacity(0.6)
         } expandedContent: {
             // EQ panel
             EQPanelView(

@@ -4,6 +4,8 @@ import SwiftUI
 /// Shared controls for app rows: mute button, volume slider, percentage, VU meter, device picker, EQ button.
 /// Used by both AppRow (active apps) and InactiveAppRow (pinned inactive apps).
 struct AppRowControls: View {
+    let appName: String
+    let isInactive: Bool
     let volume: Float
     let isMuted: Bool
     let devices: [AudioDevice]
@@ -23,11 +25,11 @@ struct AppRowControls: View {
     let onDeviceModeChange: (DeviceSelectionMode) -> Void
     let onSelectFollowDefault: () -> Void
     let onEQToggle: () -> Void
+    let onOpenParametricEQ: () -> Void
     var isRowFocused: Bool = false
     var meter: MeterSource? = nil
 
     @State private var dragOverrideValue: Double?
-    @State private var isEQButtonHovered = false
 
     private var sliderValue: Double {
         dragOverrideValue ?? VolumeMapping.gainToSlider(volume)
@@ -50,52 +52,51 @@ struct AppRowControls: View {
     /// The displayed percentage value, matching EditablePercentage's formula.
     private var displayedPercentage: Int { Int(round(sliderValue * 100)) }
 
-    /// Show muted icon when muted OR displayed volume is 0%.
-    /// Uses percentage threshold (not exact sliderValue == 0) because the x² volume
-    /// mapping round-trip can leave sliderValue at tiny non-zero values (e.g. 0.003)
-    /// that display as "0%" but fail exact Double equality.
-    private var showMutedIcon: Bool { isMuted || displayedPercentage == 0 }
-
-    private var eqButtonColor: Color {
-        if isEQExpanded {
-            return DesignTokens.Colors.interactiveActive
-        } else if isEQButtonHovered {
-            return DesignTokens.Colors.interactiveHover
-        } else {
-            return DesignTokens.Colors.interactiveDefault
+    // A silent slider and an explicit mute are independent states.
+    var muteButton: MuteButton {
+        MuteButton(isMuted: isMuted, levelFraction: sliderValue) {
+            onMuteChange(!isMuted)
         }
     }
 
     var body: some View {
         HStack(spacing: DesignTokens.Spacing.sm) {
-            // Mute button
-            MuteButton(isMuted: showMutedIcon, levelFraction: sliderValue) {
-                if showMutedIcon {
-                    if displayedPercentage == 0 {
-                        onVolumeChange(1.0)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 4) {
+                    Text(appName)
+                        .font(DesignTokens.Typography.rowName)
+                        .help(appName)
+                    if isInactive {
+                        Text("停止中")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .fixedSize()
+                            .help("停止中も設定を変更できます")
                     }
-                    onMuteChange(false)
-                } else {
-                    onMuteChange(true)
                 }
+                .lineLimit(1)
+                outputMenu
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            muteButton
+                .accessibilityLabel(isMuted ? "\(appName)の消音を解除" : "\(appName)を消音")
 
             VStack(spacing: 2) {
                 LiquidGlassSlider(value: sliderBinding) { editing in
                     if !editing { dragOverrideValue = nil }
                 }
-                .opacity(showMutedIcon ? 0.5 : 1.0)
+                .accessibilityLabel("\(appName)の音量")
+                .opacity(isMuted ? 0.5 : 1.0)
                 .scrollWheelStep(sliderBinding, in: 0.0...1.0)
-                StereoMeter(source: showMutedIcon ? nil : meter)
+                StereoMeter(source: isMuted || displayedPercentage == 0 ? nil : meter)
             }
             .frame(width: DesignTokens.Dimensions.sliderWidth)
 
             // Editable volume percentage (shows slider position, not raw gain)
             EditablePercentage(
                 percentage: Binding(
-                    get: {
-                        Int(round(sliderValue * 100))
-                    },
+                    get: { displayedPercentage },
                     set: { newPercentage in
                         let sliderPos = Double(newPercentage) / 100.0
                         let gain = VolumeMapping.sliderToGain(sliderPos)
@@ -105,56 +106,125 @@ struct AppRowControls: View {
                 range: 0...100,
                 isRowFocused: isRowFocused
             )
+            .accessibilityLabel("\(appName)の音量をパーセントで編集")
+            .accessibilityValue("\(displayedPercentage)%")
 
-            // Boost chevrons
-            BoostChevrons(level: boost, onTap: { onBoostChange(boost.next) })
-
-            DevicePicker(
-                devices: devices,
-                deviceIconOverrides: deviceIconOverrides,
-                selectedDeviceUID: selectedDeviceUID,
-                selectedDeviceUIDs: selectedDeviceUIDs,
-                isFollowingDefault: isFollowingDefault,
-                defaultDeviceUID: defaultDeviceUID,
-                mode: deviceSelectionMode,
-                onModeChange: onDeviceModeChange,
-                onDeviceSelected: onDeviceSelected,
-                onDevicesSelected: onDevicesSelected,
-                onSelectFollowDefault: onSelectFollowDefault,
-                showModeToggle: true,
-                triggerWidth: 0,
-                triggerStyle: .iconOnly
-            )
-
-            // EQ button
-            Button {
-                onEQToggle()
-            } label: {
-                ZStack {
-                    Image(systemName: "slider.vertical.3")
-                        .opacity(isEQExpanded ? 0 : 1)
-                        .rotationEffect(.degrees(isEQExpanded ? 90 : 0))
-
-                    Image(systemName: "xmark")
-                        .opacity(isEQExpanded ? 1 : 0)
-                        .rotationEffect(.degrees(isEQExpanded ? 0 : -90))
+            Menu {
+                Picker("ブースト", selection: Binding(get: { boost }, set: onBoostChange)) {
+                    ForEach(BoostLevel.allCases, id: \.self) { level in
+                        Text(level.isBoosted ? "\(Int(level.rawValue))倍" : "1倍（オフ）")
+                            .tag(level)
+                    }
                 }
-                .font(.system(size: 12))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(eqButtonColor)
-                .frame(
-                    minWidth: DesignTokens.Dimensions.minTouchTarget,
-                    minHeight: DesignTokens.Dimensions.minTouchTarget
-                )
-                .contentShape(Rectangle())
+                .pickerStyle(.inline)
+            } label: {
+                menuLabel("\(Int(boost.rawValue))×", highlighted: boost.isBoosted)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(isEQExpanded ? "Close Equalizer" : "Equalizer")
-            .onHover { isEQButtonHovered = $0 }
-            .help(isEQExpanded ? "Close Equalizer" : "Equalizer")
-            .animation(.spring(response: 0.3, dampingFraction: 0.75), value: isEQExpanded)
-            .animation(DesignTokens.Animation.hover, value: isEQButtonHovered)
+            .accessibilityLabel("\(appName)の音量ブースト")
+            .accessibilityValue("\(Int(boost.rawValue))倍")
+            .help("音量ブーストを選択（1〜4倍）")
+
+            Menu {
+                Button(isEQExpanded ? "グラフィックEQを閉じる" : "グラフィックEQ（10バンド）", action: onEQToggle)
+                Button("パラメトリックEQを開く…", action: onOpenParametricEQ)
+            } label: {
+                menuLabel("EQ", highlighted: isEQExpanded)
+            }
+            .accessibilityLabel("\(appName)のイコライザー")
+            .help("グラフィックEQ・パラメトリックEQ")
         }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+    }
+
+    private func menuLabel(_ title: String, highlighted: Bool) -> some View {
+        HStack(spacing: 2) {
+            Text(title).font(.system(size: 11, weight: .medium))
+            Image(systemName: "chevron.down").font(.system(size: 8))
+        }
+        .foregroundStyle(highlighted ? DesignTokens.Colors.accentPrimary : DesignTokens.Colors.textPrimary)
+        .frame(minWidth: 30, minHeight: 22)
+        .contentShape(Rectangle())
         .fixedSize()
+    }
+
+    var outputName: String {
+        switch deviceSelectionMode {
+        case .single:
+            let uid = isFollowingDefault ? defaultDeviceUID : selectedDeviceUID
+            return devices.first { $0.uid == uid }?.name ?? "未接続"
+        case .multi:
+            guard !selectedDeviceUIDs.isEmpty else { return "未選択（消音）" }
+            var names = devices.filter { selectedDeviceUIDs.contains($0.uid) }.map(\.name)
+            let missing = selectedDeviceUIDs.count - names.count
+            if missing > 0 { names.append("未接続 \(missing)台") }
+            return names.joined(separator: "、")
+        }
+    }
+
+    private var outputMenu: some View {
+        let name = outputName
+        let follows = deviceSelectionMode == .single && isFollowingDefault
+        let detail = follows ? "システム既定（\(name)）" : name
+        return Menu {
+            Picker("出力モード", selection: Binding(get: { deviceSelectionMode }, set: onDeviceModeChange)) {
+                Text("単一出力").tag(DeviceSelectionMode.single)
+                Text("複数出力").tag(DeviceSelectionMode.multi)
+            }
+            .pickerStyle(.inline)
+            Divider()
+            if deviceSelectionMode == .single {
+                let systemName = devices.first { $0.uid == defaultDeviceUID }?.name ?? "未接続"
+                Toggle("システム既定（\(systemName)）", isOn: Binding(
+                    get: { follows }, set: { _ in onSelectFollowDefault() }
+                ))
+            }
+            ForEach(devices, id: \.uid) { device in
+                Toggle(isOn: selection(for: device.uid)) {
+                    Label {
+                        Text(device.name)
+                    } icon: {
+                        if let icon = DeviceIconResolver.displayIcon(
+                            overrideSymbol: deviceIconOverrides[device.uid],
+                            automatic: device.icon,
+                            deviceName: device.name
+                        ) {
+                            Image(nsImage: icon)
+                        } else {
+                            Image(systemName: "speaker.wave.2")
+                        }
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 2) {
+                Text("出力").fixedSize()
+                Text(name).lineLimit(1).truncationMode(.middle)
+                Image(systemName: "chevron.down").font(.system(size: 8))
+            }
+            .font(.system(size: 10))
+            .foregroundStyle(DesignTokens.Colors.accentPrimary)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("\(appName)の出力先")
+        .accessibilityValue(detail)
+        .help("出力先　\(detail)")
+    }
+
+    func selection(for uid: String) -> Binding<Bool> {
+        Binding {
+            deviceSelectionMode == .multi
+                ? selectedDeviceUIDs.contains(uid)
+                : !isFollowingDefault && selectedDeviceUID == uid
+        } set: { selected in
+            if deviceSelectionMode == .single {
+                onDeviceSelected(uid)
+            } else {
+                var updated = selectedDeviceUIDs
+                if selected { updated.insert(uid) } else { updated.remove(uid) }
+                onDevicesSelected(updated)
+            }
+        }
     }
 }

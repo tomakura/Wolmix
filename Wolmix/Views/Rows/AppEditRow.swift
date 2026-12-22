@@ -48,7 +48,8 @@ struct AppEditRow: View {
                 }
                 .buttonStyle(.plain)
                 .onHover { isPinHovered = $0 }
-                .help(isPinned ? "Unpin app" : "Pin app")
+                .accessibilityLabel(isPinned ? "\(name)の固定を解除" : "\(name)を固定")
+                .help(isPinned ? "固定を解除" : "アプリを固定")
                 .animation(DesignTokens.Animation.quick, value: isPinHovered)
             }
 
@@ -69,7 +70,8 @@ struct AppEditRow: View {
             }
             .buttonStyle(.plain)
             .onHover { isEyeHovered = $0 }
-            .help(isIgnored ? "Stop ignoring" : "Ignore app")
+            .accessibilityLabel(isIgnored ? "\(name)を表示" : "\(name)を非表示")
+            .help(isIgnored ? "アプリを表示" : "アプリを非表示")
             .animation(DesignTokens.Animation.quick, value: isEyeHovered)
         }
         .frame(height: DesignTokens.Dimensions.rowContentHeight)

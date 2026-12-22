@@ -33,6 +33,7 @@ struct AppRow: View {
     let onRenameUserPreset: (UUID, String) -> Void
     let isEQExpanded: Bool
     let onEQToggle: () -> Void
+    let onOpenParametricEQ: () -> Void
     let isFocused: Bool
 
     @State private var isIconHovered = false
@@ -68,6 +69,7 @@ struct AppRow: View {
         onRenameUserPreset: @escaping (UUID, String) -> Void = { _, _ in },
         isEQExpanded: Bool = false,
         onEQToggle: @escaping () -> Void = {},
+        onOpenParametricEQ: @escaping () -> Void = {},
         isFocused: Bool = false
     ) {
         self.app = app
@@ -99,6 +101,7 @@ struct AppRow: View {
         self.onRenameUserPreset = onRenameUserPreset
         self.isEQExpanded = isEQExpanded
         self.onEQToggle = onEQToggle
+        self.onOpenParametricEQ = onOpenParametricEQ
         self.isFocused = isFocused
         // Initialize local EQ state for reactive UI updates
         self._localEQSettings = State(initialValue: eqSettings)
@@ -117,7 +120,7 @@ struct AppRow: View {
                         .opacity(isIconHovered ? 0.7 : 1.0)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Open \(app.name)")
+                .accessibilityLabel("\(app.name)を開く")
                 .onHover { hovering in
                     isIconHovered = hovering
                     if hovering {
@@ -127,32 +130,9 @@ struct AppRow: View {
                     }
                 }
 
-                // App name + optional routing subtitle (hidden when the app is on
-                // system default; the same VStack-with-subtitle pattern as device
-                // rows' AutoEQ subtitle).
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(app.name)
-                        .font(DesignTokens.Typography.rowName)
-                        .lineLimit(1)
-                        .help(app.name)
-
-                    if let subtitle = DevicePicker.routingSubtitle(
-                        devices: devices,
-                        selectedDeviceUID: selectedDeviceUID,
-                        selectedDeviceUIDs: selectedDeviceUIDs,
-                        isFollowingDefault: isFollowingDefault,
-                        mode: deviceSelectionMode
-                    ) {
-                        Text(subtitle)
-                            .font(.system(size: 9))
-                            .foregroundStyle(DesignTokens.Colors.textTertiary)
-                            .lineLimit(1)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                // Shared controls section
                 AppRowControls(
+                    appName: app.name,
+                    isInactive: false,
                     volume: volume,
                     isMuted: isMutedExternal,
                     devices: devices,
@@ -172,6 +152,7 @@ struct AppRow: View {
                     onDeviceModeChange: onDeviceModeChange,
                     onSelectFollowDefault: onSelectFollowDefault,
                     onEQToggle: onEQToggle,
+                    onOpenParametricEQ: onOpenParametricEQ,
                     isRowFocused: isFocused, meter: meter
                 )
             }
