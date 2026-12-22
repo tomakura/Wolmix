@@ -171,7 +171,7 @@ final class PluginChain: Sendable {
         let catalog = slots.isEmpty ? [] : PluginDescriptor.catalog
         var next = [PluginStage]()
         for slot in slots where !slot.bypassed {
-            guard let descriptor = catalog.first(where: { $0.id == slot.identifier && $0.format == slot.format }) else { continue }
+            guard let descriptor = catalog.first(where: { $0.identifier == slot.identifier && $0.format == slot.format }) else { continue }
             do {
                 let stage: PluginStage
                 if let existing = old.first(where: { $0.slot == slot && $0.rate == sampleRate && $0.descriptor.xml == descriptor.xml }) {

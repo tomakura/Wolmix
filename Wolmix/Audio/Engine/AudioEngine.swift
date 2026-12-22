@@ -569,6 +569,14 @@ final class AudioEngine {
         appListCoordinator.setBoostForInactive(identifier: identifier, to: boost)
     }
 
+    func getGainMultiplierForInactive(identifier: String) -> Float {
+        appListCoordinator.getGainMultiplierForInactive(identifier: identifier)
+    }
+
+    func setGainMultiplierForInactive(identifier: String, to multiplier: Float) {
+        appListCoordinator.setGainMultiplierForInactive(identifier: identifier, to: multiplier)
+    }
+
     func getMuteForInactive(identifier: String) -> Bool {
         appListCoordinator.getMuteForInactive(identifier: identifier)
     }
@@ -770,13 +778,25 @@ final class AudioEngine {
         volumeState.getBoost(for: app.id)
     }
 
-    /// Effective gain for ProcessTapController: app volume × boost, plus optional
+    func getGainMultiplier(for app: AudioApp) -> Float {
+        volumeState.getGainMultiplier(for: app.id)
+    }
+
+    func setGainMultiplier(for app: AudioApp, to multiplier: Float) {
+        defer { refreshMixGraph() }
+        volumeState.setGainMultiplier(for: app.id, to: multiplier, identifier: app.persistenceIdentifier)
+        if let tap = taps[app.id] {
+            tap.volume = effectiveVolume(for: app.id, deviceUIDs: tap.currentDeviceUIDs)
+        }
+    }
+
+    /// Effective gain for ProcessTapController: app volume × gainMultiplier, plus optional
     /// single-device software output gain for software-backed devices.
     /// Single-device-routed apps on `.software`-backed devices always receive the
     /// device's software gain; multi-destination routing keeps `appGain` alone
     /// because per-device software gain has no unambiguous meaning across fan-out.
     private func effectiveVolume(for pid: pid_t, deviceUIDs: [String]? = nil) -> Float {
-        let appGain = volumeState.getVolume(for: pid) * volumeState.getBoost(for: pid).rawValue
+        let appGain = volumeState.getVolume(for: pid) * volumeState.getGainMultiplier(for: pid)
 
         guard let resolvedUIDs = deviceUIDs, resolvedUIDs.count == 1,
               let primaryUID = resolvedUIDs.first,

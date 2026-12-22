@@ -39,6 +39,16 @@ enum EQPreset: String, CaseIterable, Identifiable {
         case media = "Media"
 
         var id: String { rawValue }
+
+        var localizedTitle: String {
+            switch self {
+            case .utility: return String(localized: "基本")
+            case .speech: return String(localized: "音声・トーク")
+            case .listening: return String(localized: "リスニング")
+            case .music: return String(localized: "音楽")
+            case .media: return String(localized: "映像")
+            }
+        }
     }
 
     var category: Category {
@@ -62,26 +72,26 @@ enum EQPreset: String, CaseIterable, Identifiable {
 
     var name: String {
         switch self {
-        case .flat: return "Flat"
-        case .bassBoost: return "Bass Boost"
-        case .bassCut: return "Bass Cut"
-        case .trebleBoost: return "Treble Boost"
-        case .vocalClarity: return "Vocal Clarity"
-        case .podcast: return "Podcast"
-        case .spokenWord: return "Spoken Word"
-        case .loudness: return "Loudness"
-        case .lateNight: return "Late Night"
-        case .smallSpeakers: return "Small Speakers"
-        case .rock: return "Rock"
-        case .pop: return "Pop"
-        case .electronic: return "Electronic"
-        case .jazz: return "Jazz"
-        case .classical: return "Classical"
-        case .hipHop: return "Hip-Hop"
-        case .rnb: return "R&B"
-        case .deep: return "Deep"
-        case .acoustic: return "Acoustic"
-        case .movie: return "Movie"
+        case .flat: return String(localized: "フラット")
+        case .bassBoost: return String(localized: "低音ブースト")
+        case .bassCut: return String(localized: "低音カット")
+        case .trebleBoost: return String(localized: "高音ブースト")
+        case .vocalClarity: return String(localized: "ボーカル強調")
+        case .podcast: return String(localized: "ポッドキャスト")
+        case .spokenWord: return String(localized: "朗読・音声")
+        case .loudness: return String(localized: "ラウドネス")
+        case .lateNight: return String(localized: "深夜リスニング")
+        case .smallSpeakers: return String(localized: "小型スピーカー")
+        case .rock: return String(localized: "ロック")
+        case .pop: return String(localized: "ポップ")
+        case .electronic: return String(localized: "エレクトロニック")
+        case .jazz: return String(localized: "ジャズ")
+        case .classical: return String(localized: "クラシック")
+        case .hipHop: return String(localized: "ヒップホップ")
+        case .rnb: return String(localized: "R&B")
+        case .deep: return String(localized: "ディープ")
+        case .acoustic: return String(localized: "アコースティック")
+        case .movie: return String(localized: "映画")
         }
     }
 

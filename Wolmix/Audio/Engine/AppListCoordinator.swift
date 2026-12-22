@@ -77,6 +77,14 @@ final class AppListCoordinator {
         settingsManager.setBoost(for: identifier, to: boost)
     }
 
+    func getGainMultiplierForInactive(identifier: String) -> Float {
+        settingsManager.getGainMultiplier(for: identifier)
+    }
+
+    func setGainMultiplierForInactive(identifier: String, to multiplier: Float) {
+        settingsManager.setGainMultiplier(for: identifier, to: multiplier)
+    }
+
     func getMuteForInactive(identifier: String) -> Bool {
         settingsManager.getMute(for: identifier) ?? false
     }

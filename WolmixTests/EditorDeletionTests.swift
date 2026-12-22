@@ -5,48 +5,71 @@ import Testing
 
 @MainActor
 struct EditorDeletionTests {
-    @Test func comparisonCopiesOnceAndKeepsSeparateUndoHistories() {
-        var comparison = EQComparison()
-        var a = AutoEQProfile.manualDefault
-        let low = AutoEQFilter(type: .lowShelf, frequency: 80, gainDB: 3, q: 1)
-        let high = AutoEQFilter(type: .highShelf, frequency: 8000, gainDB: -2, q: 1)
-        a.filters = [low, high]
-        comparison.history.delete(at: 0, from: &a.filters)
-        var b = comparison.switchSide(current: a)
-        #expect(b == a)
-        #expect(!comparison.history.canUndo)
-        b.preampDB = -6
-        comparison.history.delete(at: 0, from: &b.filters)
+    @Test func eqUndoRedoRoundTripAndBranching() {
+        var history = EditHistory<AutoEQProfile>()
+        var current = AutoEQProfile.manualDefault
+        let low = AutoEQFilter(type: .lowShelf, frequency: 80, gainDB: 3, q: 0.71)
+        let high = AutoEQFilter(type: .highShelf, frequency: 8000, gainDB: -2, q: 0.71)
 
-        a = comparison.switchSide(current: b)
-        #expect(a.preampDB == 0)
-        #expect(comparison.history.undo(in: &a.filters) == 0)
-        #expect(a.filters == [low, high])
-        b = comparison.switchSide(current: a)
-        #expect(b.preampDB == -6)
-        #expect(b.filters.isEmpty)
-        comparison.history.undo(in: &b.filters)
-        #expect(b.filters == [high])
+        var step1 = current
+        step1.filters = [low]
+        history.record(current, replacing: step1)
+        current = step1
+
+        var step2 = current
+        step2.filters = [low, high]
+        history.record(current, replacing: step2)
+        current = step2
+
+        #expect(history.canUndo)
+        #expect(!history.canRedo)
+
+        current = history.undo(current: current)!
+        #expect(current.filters == [low])
+        #expect(history.canRedo)
+
+        current = history.redo(current: current)!
+        #expect(current.filters == [low, high])
+        #expect(!history.canRedo)
+
+        // Undo once and make a new edit: redo stack must clear.
+        current = history.undo(current: current)!
+        var branched = current
+        branched.preampDB = -4
+        history.record(current, replacing: branched)
+        current = branched
+        #expect(!history.canRedo)
+        #expect(history.undo(current: current)?.preampDB == 0)
     }
 
-    @Test func pluginUndoRestoresOrderAndStateWithoutRevertingOtherEdits() {
+    @Test func pluginUndoRedoRestoresOrderAndState() {
         let first = PluginSlot(format: "AU", identifier: "a", name: "A")
         let second = PluginSlot(format: "AU", identifier: "b", name: "B", state: Data([42]), bypassed: true)
         let third = PluginSlot(format: "AU", identifier: "c", name: "C")
         var slots = [first, second, third]
-        var history = DeletionHistory<PluginSlot>()
-        history.delete(at: 1, from: &slots)
-        history.delete(at: 0, from: &slots)
-        slots[0].bypassed = true
-        history.undo(in: &slots)
-        history.undo(in: &slots)
+        var history = EditHistory<[PluginSlot]>()
+
+        let afterDelete = [first, third]
+        history.record(slots, replacing: afterDelete)
+        slots = afterDelete
+
+        var afterSwap = slots
+        afterSwap.swapAt(0, 1)
+        history.record(slots, replacing: afterSwap)
+        slots = afterSwap
+
+        slots = history.undo(current: slots)!
+        #expect(slots.map(\.id) == [first.id, third.id])
+        slots = history.undo(current: slots)!
         #expect(slots.map(\.id) == [first.id, second.id, third.id])
         #expect(slots[1] == second)
-        #expect(slots[2].bypassed)
         #expect(!history.canUndo)
+
+        slots = history.redo(current: slots)!
+        #expect(slots.map(\.id) == [first.id, third.id])
     }
 
-    @Test func sessionPreservesComparisonAndUndoAcrossSwitchesAndPurgesDeletedProfiles() throws {
+    @Test func sessionPreservesUndoAcrossSwitchesAndPurgesDeletedProfiles() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
         let store = SettingsManager(directory: dir)
@@ -56,30 +79,28 @@ struct EditorDeletionTests {
         let scopeA = MixEditorSession.Scope(uid: "speaker", profileID: p1, appKey: "")
         let scopeB = MixEditorSession.Scope(uid: "speaker", profileID: p2, appKey: "music")
 
-        // Record A/B comparison & EQ deletion undo & plugin deletion undo on scopeA and scopeB
-        var eqA = AutoEQProfile.manualDefault
-        eqA.filters = [AutoEQFilter(type: .peaking, frequency: 400, gainDB: -3, q: 1)]
-        let compA = store.editorSession.comparisonBinding(for: scopeA)
-        _ = compA.wrappedValue.switchSide(current: eqA)
-        compA.wrappedValue.history.delete(at: 0, from: &eqA.filters)
+        let eqA = AutoEQProfile.manualDefault
+        var eqNext = eqA
+        eqNext.preampDB = -3
+        eqNext.filters = [AutoEQFilter(type: .peaking, frequency: 400, gainDB: -3, q: 1)]
+        let histA = store.editorSession.eqHistoryBinding(for: scopeA)
+        histA.wrappedValue.record(eqA, replacing: eqNext)
 
-        var plugins = [PluginSlot(format: "AU", identifier: "id", name: "Comp")]
+        let plugins = [PluginSlot(format: "AU", identifier: "id", name: "Comp")]
         let fxB = store.editorSession.pluginHistoryBinding(for: scopeB)
-        fxB.wrappedValue.delete(at: 0, from: &plugins)
+        fxB.wrappedValue.record(plugins, replacing: [])
 
         // Switching away and reading again preserves both scopes intact.
-        #expect(store.editorSession.comparisonBinding(for: scopeA).wrappedValue.isB)
-        #expect(store.editorSession.comparisonBinding(for: scopeA).wrappedValue.history.canUndo)
+        #expect(store.editorSession.eqHistoryBinding(for: scopeA).wrappedValue.canUndo)
         #expect(store.editorSession.pluginHistoryBinding(for: scopeB).wrappedValue.canUndo)
 
         // Removing inactive profile p2 purges scopeB without touching scopeA.
         #expect(store.removeInactiveMix(p2))
         #expect(!store.editorSession.pluginHistoryBinding(for: scopeB).wrappedValue.canUndo)
-        #expect(store.editorSession.comparisonBinding(for: scopeA).wrappedValue.isB)
+        #expect(store.editorSession.eqHistoryBinding(for: scopeA).wrappedValue.canUndo)
 
         // Full reset purges everything.
         store.resetAllSettings()
-        #expect(!store.editorSession.comparisonBinding(for: scopeA).wrappedValue.isB)
-        #expect(!store.editorSession.comparisonBinding(for: scopeA).wrappedValue.history.canUndo)
+        #expect(!store.editorSession.eqHistoryBinding(for: scopeA).wrappedValue.canUndo)
     }
 }

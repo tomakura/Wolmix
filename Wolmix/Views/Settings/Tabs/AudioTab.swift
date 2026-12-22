@@ -28,7 +28,7 @@ struct AudioTab: View {
                 volumeSection
                 devicesSection
                 SettingsSection("アプリごとの出力先") {
-                    SettingsRow("指定した出力デバイスの切断時に既定の出力で再生",
+                    SettingsRow("指定した出力デバイスの切断時に既定出力で再生",
                                 description: "オフにすると、指定したデバイスを再接続するまで、そのアプリの音は出ません。") {
                         OutputFallbackToggle(engine: audioEngine).labelsHidden()
                             .toggleStyle(.switch).controlSize(.small)

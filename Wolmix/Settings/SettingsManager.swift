@@ -58,6 +58,10 @@ nonisolated struct AppSettings: Codable, Equatable {
 
     // Popup
     var popupSize: MenuBarPopupSize = .comfortable  // Overall menu bar popup size and density
+    var popupShowAllOutputs: Bool = false           // EarTrumpet-style all-outputs list mode
+
+    // Updates
+    var autoCheckUpdates: Bool = true               // Check GitHub Releases automatically on launch
 
     init() {}
 
@@ -82,6 +86,8 @@ nonisolated struct AppSettings: Codable, Equatable {
         customShortcuts = try c.decodeIfPresent([String: ShortcutCodable].self, forKey: .customShortcuts) ?? [:]
         appearance = try c.decodeIfPresent(AppearancePreference.self, forKey: .appearance) ?? .system
         popupSize = try c.decodeIfPresent(MenuBarPopupSize.self, forKey: .popupSize) ?? .comfortable
+        popupShowAllOutputs = try c.decodeIfPresent(Bool.self, forKey: .popupShowAllOutputs) ?? false
+        autoCheckUpdates = try c.decodeIfPresent(Bool.self, forKey: .autoCheckUpdates) ?? true
     }
 }
 
@@ -246,6 +252,22 @@ final class SettingsManager {
 
     func setBoost(for identifier: String, to boost: BoostLevel) {
         settings.appBoosts[identifier] = boost.rawValue
+        scheduleSave()
+    }
+
+    /// Continuous per-app gain multiplier in 1.0...4.0 (0.0 dB to +12.04 dB).
+    func getGainMultiplier(for identifier: String) -> Float {
+        guard let raw = settings.appBoosts[identifier], raw.isFinite else { return 1.0 }
+        return max(1.0, min(4.0, raw))
+    }
+
+    func setGainMultiplier(for identifier: String, to multiplier: Float) {
+        let clamped = multiplier.isFinite ? max(1.0, min(4.0, multiplier)) : 1.0
+        if clamped <= 1.0005 {
+            settings.appBoosts.removeValue(forKey: identifier)
+        } else {
+            settings.appBoosts[identifier] = clamped
+        }
         scheduleSave()
     }
 

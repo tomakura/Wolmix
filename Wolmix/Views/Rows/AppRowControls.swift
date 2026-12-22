@@ -20,12 +20,14 @@ struct AppRowControls: View {
     let defaultDeviceUID: String?
     let deviceSelectionMode: DeviceSelectionMode
     let boost: BoostLevel
+    var gainMultiplier: Float? = nil
     let isEQExpanded: Bool
     var is10BandEQActive: Bool = false
     var isParametricEQActive: Bool = false
     let onVolumeChange: (Float) -> Void
     let onMuteChange: (Bool) -> Void
     let onBoostChange: (BoostLevel) -> Void
+    var onGainMultiplierChange: ((Float) -> Void)? = nil
     let onDeviceSelected: (String) -> Void
     let onDevicesSelected: (Set<String>) -> Void
     let onDeviceModeChange: (DeviceSelectionMode) -> Void
@@ -116,101 +118,106 @@ struct AppRowControls: View {
         }
     }
 
+    private var resolvedGainMultiplier: Float {
+        gainMultiplier ?? boost.rawValue
+    }
+
     var body: some View {
-        HStack(spacing: 6) {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 4) {
-                    Text(appName)
-                        .font(DesignTokens.Typography.rowName)
-                        .help(appName)
-                    if isInactive {
-                        Text("停止中")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .fixedSize()
-                            .help("停止中も設定を変更できます")
-                    }
+        VStack(alignment: .leading, spacing: 4) {
+            // Top row: full-width App Name (left) + full readable Output Device selector (right)
+            HStack(spacing: 6) {
+                Text(appName)
+                    .font(DesignTokens.Typography.rowName)
+                    .lineLimit(1)
+                    .help(appName)
+                if isInactive {
+                    Text("停止中")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
+                        .help("停止中も設定を変更できます")
                 }
-                .lineLimit(1)
+                Spacer(minLength: 8)
                 outputMenu
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
 
-            muteButton
-                .accessibilityLabel(isMuted ? "\(appName)の消音を解除" : "\(appName)を消音")
+            // Bottom row: Mute, wide Volume Slider + Stereo Meter, %, continuous Gain Knob, EQ menu
+            HStack(spacing: 8) {
+                muteButton
+                    .accessibilityLabel(isMuted ? "\(appName)の消音を解除" : "\(appName)を消音")
 
-            VStack(spacing: 2) {
-                LiquidGlassSlider(value: sliderBinding) { editing in
-                    if !editing { dragOverrideValue = nil }
-                }
-                .accessibilityLabel("\(appName)の音量")
-                .opacity(isMuted ? 0.5 : 1.0)
-                .scrollWheelStep(scrollBinding, in: 0.0...1.0)
-                StereoMeter(source: isMuted || displayedPercentage == 0 ? nil : meter)
-            }
-            .frame(width: DesignTokens.Dimensions.sliderWidth)
-
-            // Editable volume percentage (shows slider position, not raw gain)
-            EditablePercentage(
-                percentage: percentageBinding,
-                range: 0...100,
-                isRowFocused: isRowFocused
-            )
-            .accessibilityLabel("\(appName)の音量をパーセントで編集")
-            .accessibilityValue("\(displayedPercentage)%")
-
-            Menu {
-                Picker("ブースト", selection: Binding(get: { boost }, set: onBoostChange)) {
-                    ForEach(BoostLevel.allCases, id: \.self) { level in
-                        Text(level.isBoosted ? "\(Int(level.rawValue))倍" : "1倍（オフ）")
-                            .tag(level)
+                VStack(spacing: 2) {
+                    LiquidGlassSlider(value: sliderBinding) { editing in
+                        if !editing { dragOverrideValue = nil }
                     }
+                    .accessibilityLabel("\(appName)の音量")
+                    .opacity(isMuted ? 0.5 : 1.0)
+                    .scrollWheelStep(scrollBinding, in: 0.0...1.0)
+                    StereoMeter(source: isMuted || displayedPercentage == 0 ? nil : meter)
                 }
-                .pickerStyle(.inline)
-            } label: {
-                menuLabel("\(Int(boost.rawValue))×", highlighted: boost.isBoosted, width: 36)
-            }
-            .accessibilityLabel("\(appName)の音量ブースト")
-            .accessibilityValue("\(Int(boost.rawValue))倍")
-            .help("音量ブーストを選択（1〜4倍）")
+                .frame(maxWidth: .infinity)
 
-            Menu {
-                Button(action: onEQToggle) {
-                    if is10BandEQActive {
-                        Label(isEQExpanded ? "グラフィックEQを閉じる" : "グラフィックEQ（10バンド・有効）",
-                              systemImage: "checkmark")
-                    } else {
-                        Text(isEQExpanded ? "グラフィックEQを閉じる" : "グラフィックEQ（10バンド）")
+                // Editable volume percentage (shows slider position, not raw gain)
+                EditablePercentage(
+                    percentage: percentageBinding,
+                    range: 0...100,
+                    isRowFocused: isRowFocused
+                )
+                .accessibilityLabel("\(appName)の音量をパーセントで編集")
+                .accessibilityValue("\(displayedPercentage)%")
+
+                AppGainKnob(
+                    appName: appName,
+                    multiplier: Binding(
+                        get: { resolvedGainMultiplier },
+                        set: { newMult in
+                            if let onGainMultiplierChange {
+                                onGainMultiplierChange(newMult)
+                            } else if let nearest = BoostLevel.allCases.min(by: { abs($0.rawValue - newMult) < abs($1.rawValue - newMult) }) {
+                                onBoostChange(nearest)
+                            }
+                        }
+                    )
+                )
+
+                Menu {
+                    Button(action: onEQToggle) {
+                        if is10BandEQActive {
+                            Label(isEQExpanded ? "グラフィックEQを閉じる" : "グラフィックEQ（10バンド・有効）",
+                                  systemImage: "checkmark")
+                        } else {
+                            Text(isEQExpanded ? "グラフィックEQを閉じる" : "グラフィックEQ（10バンド）")
+                        }
                     }
-                }
-                Button(action: onOpenParametricEQ) {
-                    if isParametricEQActive {
-                        Label("パラメトリックEQを開く…（有効）", systemImage: "checkmark")
-                    } else {
-                        Text("パラメトリックEQを開く…")
+                    Button(action: onOpenParametricEQ) {
+                        if isParametricEQActive {
+                            Label("パラメトリックEQを開く…（有効）", systemImage: "checkmark")
+                        } else {
+                            Text("パラメトリックEQを開く…")
+                        }
                     }
+                } label: {
+                    menuLabel("EQ", highlighted: isEQExpanded || isEQActive, showDot: isEQActive, width: 46)
                 }
-            } label: {
-                menuLabel("EQ", highlighted: isEQExpanded || isEQActive, showDot: isEQActive, width: 48)
+                .accessibilityLabel("\(appName)のイコライザー")
+                .accessibilityValue(isEQActive ? "有効" : "オフ")
+                .help(isEQActive ? "イコライザー（有効）— グラフィックEQ・パラメトリックEQ" : "グラフィックEQ・パラメトリックEQ")
             }
-            .accessibilityLabel("\(appName)のイコライザー")
-            .accessibilityValue(isEQActive ? "有効" : "オフ")
-            .help(isEQActive ? "イコライザー（有効）— グラフィックEQ・パラメトリックEQ" : "グラフィックEQ・パラメトリックEQ")
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
         .buttonStyle(.plain)
     }
 
-    private func menuLabel(_ title: String, highlighted: Bool, showDot: Bool = false, width: CGFloat = 36) -> some View {
-        HStack(spacing: 2.5) {
+    private func menuLabel(_ title: String, highlighted: Bool, showDot: Bool = false, width: CGFloat = 46) -> some View {
+        HStack(spacing: 3) {
             if showDot {
                 Circle()
                     .fill(DesignTokens.Colors.accentPrimary)
                     .frame(width: 5.5, height: 5.5)
             }
             Text(title).font(.system(size: 11, weight: highlighted ? .semibold : .medium)).fixedSize()
-            Image(systemName: "chevron.down").font(.system(size: 8))
+            LucideIcon(name: .chevronDown, size: 10)
         }
         .foregroundStyle(DesignTokens.Colors.textPrimary)
         .padding(.horizontal, 4)
@@ -257,12 +264,12 @@ struct AppRowControls: View {
     private var outputMenu: some View {
         let name = outputName
         let follows = deviceSelectionMode == .single && isFollowingDefault
-        let detail = follows ? String(localized: "システム既定（\(name)）") : name
+        let detail = follows ? String(localized: "既定出力（\(name)）") : name
         let connected = connectedDevices
         let connectedUIDs = Set(connected.map(\.uid))
         let visibleUIDs = Set(devices.map(\.uid))
         return Menu {
-            Picker("出力モード", selection: Binding(get: { deviceSelectionMode }, set: onDeviceModeChange)) {
+            Picker("出力モード", selection: Binding(get: { deviceSelectionMode }, set: { onDeviceModeChange($0) })) {
                 Text("単一出力").tag(DeviceSelectionMode.single)
                 Text("複数出力").tag(DeviceSelectionMode.multi)
             }
@@ -270,7 +277,7 @@ struct AppRowControls: View {
             Divider()
             if deviceSelectionMode == .single {
                 let systemName = connected.first { $0.uid == defaultDeviceUID }?.name ?? String(localized: "未接続")
-                Toggle("システム既定（\(systemName)）", isOn: Binding(
+                Toggle("既定出力（\(systemName)）", isOn: Binding(
                     get: { follows }, set: { _ in onSelectFollowDefault() }
                 ))
                 if !follows && !selectedDeviceUID.isEmpty && !visibleUIDs.contains(selectedDeviceUID) {
@@ -317,9 +324,9 @@ struct AppRowControls: View {
             }
         } label: {
             HStack(spacing: 3) {
-                Image(systemName: "arrow.turn.down.right").font(.system(size: 8.5, weight: .medium))
+                LucideIcon(name: .cornerDownRight, size: 10)
                 Text(name).lineLimit(1).truncationMode(.tail)
-                Image(systemName: "chevron.down").font(.system(size: 8))
+                LucideIcon(name: .chevronDown, size: 9)
             }
             .font(.system(size: 11))
             .foregroundStyle(isDisconnectedFixed ? AnyShapeStyle(DesignTokens.Colors.warningText) : AnyShapeStyle(.secondary))

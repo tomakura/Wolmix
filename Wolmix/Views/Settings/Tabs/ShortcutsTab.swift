@@ -13,9 +13,9 @@ struct ShortcutsTab: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
+                hotkeysSection
                 volumeSection
                 mediaKeysSection
-                hotkeysSection
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 20)
@@ -31,10 +31,10 @@ struct ShortcutsTab: View {
     // MARK: - Volume
 
     private var volumeSection: some View {
-        SettingsSection("Volume") {
+        SettingsSection("キーボード操作の調整幅") {
             SettingsRow(
                 "Volume Step",
-                description: "How much each keypress changes the volume. Applies to media keys, configured hotkeys, and arrow-key nav in the popup."
+                description: "ホットキー・ポップアップ内の矢印キー・メディアキーすべてに共通で適用されます（メディアキー操作がオフでもホットキー・矢印キーに有効）。"
             ) {
                 Picker("", selection: $settings.appSettings.volumeHotkeyStep) {
                     ForEach(VolumeHotkeyStep.allCases) { step in

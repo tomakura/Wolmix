@@ -97,6 +97,27 @@ struct MenuBarPopupView: View {
 
     // MARK: - Resolved Dimensions
 
+    private func layoutModeButton(
+        icon: LucideIconName,
+        isSelected: Bool,
+        label: LocalizedStringKey,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            LucideIcon(name: icon, size: 13)
+                .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+                .frame(width: 26, height: 18)
+                .background(
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(isSelected ? Color.primary.opacity(0.18) : Color.clear)
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .help(label)
+    }
+
     private var popupDimensions: PopupDimensions {
         audioEngine.settingsManager.appSettings.popupSize.dimensions
     }
@@ -108,8 +129,27 @@ struct MenuBarPopupView: View {
                     Text("ミキサー").tag(false)
                     Text("Devices").tag(true)
                 }.labelsHidden().pickerStyle(.segmented).fixedSize()
+                if !showDevices {
+                    HStack(spacing: 2) {
+                        layoutModeButton(
+                            icon: .slidersHorizontal,
+                            isSelected: !audioEngine.settingsManager.appSettings.popupShowAllOutputs,
+                            label: "単一出力表示に切り替え"
+                        ) {
+                            audioEngine.settingsManager.appSettings.popupShowAllOutputs = false
+                        }
+                        layoutModeButton(
+                            icon: .layoutList,
+                            isSelected: audioEngine.settingsManager.appSettings.popupShowAllOutputs,
+                            label: "すべての出力を並べて表示（EarTrumpet風）"
+                        ) {
+                            audioEngine.settingsManager.appSettings.popupShowAllOutputs = true
+                        }
+                    }
+                    .padding(2)
+                    .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+                }
                 Spacer()
-                if showDevices || permission.status == .authorized { editPriorityButton }
                 settingsButton
             }
             Divider()
@@ -122,11 +162,12 @@ struct MenuBarPopupView: View {
                     } else if let uid = currentDefaultDeviceUID(),
                               let device = (showingInputDevices ? sortedInputDevices : sortedDevices)
                                 .first(where: { $0.uid == uid }) {
-                        Label(device.name, systemImage: "checkmark.circle.fill")
+                        Text(device.name)
                             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
+                    editPriorityButton
                 }
-            } else {
+            } else if !audioEngine.settingsManager.appSettings.popupShowAllOutputs {
                 let book = audioEngine.settingsManager.mixBook
                 if let uid = book.current, let device = audioEngine.outputDevices.first(where: { $0.uid == uid }),
                    let slot = book.active(uid) {
@@ -286,12 +327,17 @@ struct MenuBarPopupView: View {
         Button {
             toggleDevicePriorityEdit()
         } label: {
-            Label(
-                isEditingDevicePriority
-                    ? LocalizedStringKey("完了")
-                    : (showDevices ? LocalizedStringKey("並べ替え") : LocalizedStringKey("アプリを編集")),
-                systemImage: isEditingDevicePriority ? "checkmark" : (showDevices ? "arrow.up.arrow.down" : "slider.horizontal.3")
-            )
+            HStack(spacing: 4) {
+                LucideIcon(
+                    name: isEditingDevicePriority ? .check : (showDevices ? .arrowUpDown : .slidersHorizontal),
+                    size: 12
+                )
+                Text(
+                    isEditingDevicePriority
+                        ? LocalizedStringKey("完了")
+                        : (showDevices ? LocalizedStringKey("並べ替え") : LocalizedStringKey("アプリを編集"))
+                )
+            }
             .font(.system(size: 11, weight: isEditingDevicePriority ? .semibold : .medium))
             .foregroundStyle(isEditingDevicePriority ? DesignTokens.Colors.accentPrimary : DesignTokens.Colors.interactiveDefault)
             .padding(.horizontal, 6)
@@ -306,19 +352,20 @@ struct MenuBarPopupView: View {
     // MARK: - Settings Button
 
     private var settingsButton: some View {
-        Button("Settings", systemImage: "gearshape.fill") {
+        Button {
             openSettingsWindow()
+        } label: {
+            LucideIcon(name: .settings, size: 15)
+                .foregroundStyle(DesignTokens.Colors.interactiveDefault)
+                .frame(
+                    minWidth: DesignTokens.Dimensions.minTouchTarget,
+                    minHeight: DesignTokens.Dimensions.minTouchTarget
+                )
+                .contentShape(Rectangle())
         }
-        .labelStyle(.iconOnly)
         .buttonStyle(.plain)
-        .font(.system(size: 12))
-        .symbolRenderingMode(.hierarchical)
-        .foregroundStyle(DesignTokens.Colors.interactiveDefault)
-        .frame(
-            minWidth: DesignTokens.Dimensions.minTouchTarget,
-            minHeight: DesignTokens.Dimensions.minTouchTarget
-        )
-        .contentShape(Rectangle())
+        .accessibilityLabel("Settings")
+        .help("設定を開く")
     }
 
     /// Handles Escape key: closes EQ first, then dismisses the popup.
@@ -363,28 +410,10 @@ struct MenuBarPopupView: View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
             if showDevices {
                 devicesSection
+            } else if audioEngine.settingsManager.appSettings.popupShowAllOutputs {
+                allOutputsSection(scrollProxy: scrollProxy)
             } else {
                 appsSection(scrollProxy: scrollProxy)
-            }
-            Divider()
-            HStack {
-                Spacer()
-
-                Button {
-                    NSApplication.shared.terminate(nil)
-                } label: {
-                    HStack(spacing: 6) {
-                        Text("Quit")
-                        Text("⌘Q")
-                            .foregroundStyle(DesignTokens.Colors.textTertiary)
-                    }
-                }
-                .buttonStyle(.plain)
-                .font(DesignTokens.Typography.caption)
-                .foregroundStyle(DesignTokens.Colors.textSecondary)
-                .glassButtonStyle()
-                .accessibilityLabel("Quit Wolmix")
-                .help("Quit Wolmix (⌘Q)")
             }
         }
     }
@@ -650,6 +679,9 @@ struct MenuBarPopupView: View {
                     .font(DesignTokens.Typography.caption)
                     .foregroundStyle(DesignTokens.Colors.textTertiary)
             }
+            if permission.status == .authorized {
+                editPriorityButton
+            }
         }
         .padding(.bottom, DesignTokens.Spacing.xs)
 
@@ -661,6 +693,342 @@ struct MenuBarPopupView: View {
             emptyStateView
         } else {
             appsContent(scrollProxy: scrollProxy)
+        }
+    }
+
+    // MARK: - EarTrumpet-style All-Outputs View
+
+    @ViewBuilder
+    private func allOutputsSection(scrollProxy: ScrollViewProxy) -> some View {
+        HStack {
+            SectionHeader(title: "全出力ミキサー")
+            Spacer()
+            if permission.status == .authorized {
+                editPriorityButton
+            }
+        }
+        .padding(.bottom, DesignTokens.Spacing.xs)
+
+        if permission.status != .authorized {
+            PermissionBannerView(permission: permission)
+        } else if isEditingDevicePriority {
+            appEditModeContent
+        } else {
+            let presets = audioEngine.settingsManager.getUserPresets()
+            let defaultUID = deviceVolumeMonitor.defaultDeviceUID
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(sortedDevices) { device in
+                    let deviceApps = appsRouted(to: device.uid, defaultUID: defaultUID)
+                    allOutputDeviceCard(device: device, apps: deviceApps, userPresets: presets, scrollProxy: scrollProxy)
+                }
+                let disconnectedApps = appsWithDisconnectedOutputs(defaultUID: defaultUID)
+                if !disconnectedApps.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 6) {
+                            LucideIcon(name: .alertTriangle, size: 12)
+                                .foregroundStyle(DesignTokens.Colors.warningText)
+                            Text("未接続の出力（待機中）")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(DesignTokens.Colors.warningText)
+                        }
+                        ForEach(disconnectedApps) { displayableApp in
+                            allOutputsAppRow(displayableApp: displayableApp, outputUID: audioEngine.settingsManager.mixBook.current ?? "", userPresets: presets, scrollProxy: scrollProxy)
+                        }
+                    }
+                    .padding(10)
+                    .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10))
+                }
+            }
+        }
+    }
+
+    private func appsRouted(to uid: String, defaultUID: String?) -> [DisplayableApp] {
+        audioEngine.displayableApps.filter { item in
+            switch item {
+            case .active(let app):
+                let mode = audioEngine.getDeviceSelectionMode(for: app)
+                if mode == .multi {
+                    return audioEngine.getSelectedDeviceUIDs(for: app).contains(uid)
+                }
+                let target = audioEngine.isConfiguredFollowingDefault(for: app)
+                    ? defaultUID
+                    : audioEngine.configuredDeviceUID(for: app)
+                return target == uid
+            case .pinnedInactive(let info):
+                let id = info.persistenceIdentifier
+                let mode = audioEngine.getDeviceSelectionModeForInactive(identifier: id)
+                if mode == .multi {
+                    return audioEngine.getSelectedDeviceUIDsForInactive(identifier: id).contains(uid)
+                }
+                let target = audioEngine.isFollowingDefaultForInactive(identifier: id)
+                    ? defaultUID
+                    : audioEngine.getDeviceRoutingForInactive(identifier: id)
+                return target == uid
+            }
+        }
+    }
+
+    private func appsWithDisconnectedOutputs(defaultUID: String?) -> [DisplayableApp] {
+        let connected = Set(audioEngine.outputDevices.map(\.uid))
+        return audioEngine.displayableApps.filter { item in
+            switch item {
+            case .active(let app):
+                let missing = audioEngine.missingFixedOutputUIDs(for: app.persistenceIdentifier)
+                let live = audioEngine.liveOutputUIDs(for: app)
+                return !missing.isEmpty && live.allSatisfy { !connected.contains($0) }
+            case .pinnedInactive(let info):
+                let id = info.persistenceIdentifier
+                let mode = audioEngine.getDeviceSelectionModeForInactive(identifier: id)
+                if mode == .multi {
+                    let uids = audioEngine.getSelectedDeviceUIDsForInactive(identifier: id)
+                    return !uids.isEmpty && uids.allSatisfy { !connected.contains($0) }
+                }
+                guard !audioEngine.isFollowingDefaultForInactive(identifier: id),
+                      let target = audioEngine.getDeviceRoutingForInactive(identifier: id) else { return false }
+                return !connected.contains(target)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func allOutputDeviceCard(
+        device: AudioDevice,
+        apps: [DisplayableApp],
+        userPresets: [UserEQPreset],
+        scrollProxy: ScrollViewProxy
+    ) -> some View {
+        let tier = audioEngine.outputVolumeBackend(for: device.id)
+        let software = tier == .software
+        let volume = deviceVolumeMonitor.volumes[device.id].map { VolumeMapping.sliderFraction(forSystemGain: $0, tier: tier) }
+        let deviceMuted = deviceVolumeMonitor.muteStates[device.id] == true
+        let isSilent = volume.map(DeviceRow.displaysZero) ?? false
+        let sliderFraction = Binding<Double>(
+            get: { volume ?? 1 },
+            set: { next in
+                DeviceRow.applySliderChange(
+                    next,
+                    backend: tier,
+                    isMuted: deviceMuted,
+                    onVolumeChange: { deviceVolumeMonitor.setVolume(for: device.id, to: $0) },
+                    onMuteToggle: {
+                        deviceVolumeMonitor.setMute(for: device.id, to: false)
+                        audioEngine.refreshMixGraph()
+                    }
+                )
+            }
+        )
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                if let icon = DeviceIconResolver.displayIcon(
+                    overrideSymbol: audioEngine.settingsManager.deviceIconOverrides[device.uid],
+                    automatic: device.icon,
+                    deviceName: device.name
+                ) {
+                    Image(nsImage: icon)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 18, height: 18)
+                } else {
+                    LucideIcon(name: .speaker, size: 15)
+                }
+                Text(device.name)
+                    .font(.system(size: 12, weight: .semibold))
+                    .lineLimit(1)
+                    .help(device.name)
+                Spacer(minLength: 4)
+                if deviceVolumeMonitor.defaultDeviceUID != device.uid {
+                    Button("既定にする") {
+                        audioEngine.setDefaultOutputDevice(device.id)
+                    }
+                    .controlSize(.mini)
+                }
+                Button("EQ / FX") {
+                    audioEngine.activateMix(device.uid)
+                    MixWindow.show(audioEngine)
+                }
+                .controlSize(.mini)
+            }
+
+            HStack(spacing: 8) {
+                MuteButton(isMuted: deviceMuted || isSilent, levelFraction: volume ?? 1) {
+                    deviceVolumeMonitor.setMute(for: device.id, to: !deviceMuted)
+                    audioEngine.refreshMixGraph()
+                }
+                .disabled((!software && volume == nil) || (!deviceMuted && isSilent))
+
+                VStack(spacing: 2) {
+                    LiquidGlassSlider(value: sliderFraction)
+                        .opacity(deviceMuted || isSilent ? 0.5 : 1.0)
+                        .disabled(!software && volume == nil)
+                        .scrollWheelStep(sliderFraction, in: 0.0...1.0)
+                    StereoMeter(source: isPopupVisible && !deviceMuted && !isSilent ? MeterSource(uid: device.uid) {
+                        audioEngine.strip(uid: device.uid, appKey: nil)?.takePeaks() ?? .zero
+                    } : nil)
+                }
+
+                Text(volume.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? "—")
+                    .font(.system(size: 11).monospacedDigit())
+                    .frame(width: 36, alignment: .trailing)
+            }
+
+            if !apps.isEmpty {
+                Divider()
+                ForEach(apps) { displayableApp in
+                    allOutputsAppRow(displayableApp: displayableApp, outputUID: device.uid, userPresets: userPresets, scrollProxy: scrollProxy)
+                }
+            }
+        }
+        .padding(10)
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    @ViewBuilder
+    private func allOutputsAppRow(
+        displayableApp: DisplayableApp,
+        outputUID: String,
+        userPresets: [UserEQPreset],
+        scrollProxy: ScrollViewProxy
+    ) -> some View {
+        let store = audioEngine.settingsManager
+        let mix = store.snapshot(for: outputUID)
+        let ensureEditing: () -> Void = {
+            if !outputUID.isEmpty && store.mixBook.current != outputUID {
+                audioEngine.activateMix(outputUID)
+            }
+        }
+        switch displayableApp {
+        case .active(let app):
+            let key = app.persistenceIdentifier
+            let deviceUID = audioEngine.configuredDeviceUID(for: app) ?? outputUID
+            let eq = mix.curves[key] ?? .flat
+            let paramActive = mix.appManual?[key] != nil && mix.disabledManualApps?.contains(key) != true
+            AppRow(
+                app: app,
+                volume: mix.volumes[key] ?? store.appSettings.defaultNewAppVolume,
+                devices: sortedDevices,
+                allConnectedDevices: audioEngine.outputDevices,
+                deviceIconOverrides: store.deviceIconOverrides,
+                knownDeviceNames: store.settings.knownDeviceNames,
+                selectedDeviceUID: deviceUID,
+                selectedDeviceUIDs: audioEngine.getSelectedDeviceUIDs(for: app),
+                isFollowingDefault: audioEngine.isConfiguredFollowingDefault(for: app),
+                defaultDeviceUID: deviceVolumeMonitor.defaultDeviceUID,
+                deviceSelectionMode: audioEngine.getDeviceSelectionMode(for: app),
+                isMuted: mix.mutes[key] ?? false,
+                boost: BoostLevel(rawValue: mix.boosts[key] ?? 1.0) ?? .x1,
+                gainMultiplier: max(1.0, min(4.0, mix.boosts[key] ?? 1.0)),
+                onBoostChange: { boost in
+                    ensureEditing()
+                    audioEngine.setBoost(for: app, to: boost)
+                },
+                onGainMultiplierChange: { mult in
+                    ensureEditing()
+                    audioEngine.setGainMultiplier(for: app, to: mult)
+                },
+                meter: isPopupVisible ? MeterSource(uid: outputUID) {
+                    audioEngine.takeAppPeaks(pid: app.id, uid: outputUID)
+                } : nil,
+                onVolumeChange: { volume in
+                    ensureEditing()
+                    audioEngine.setVolume(for: app, to: volume)
+                },
+                onMuteChange: { muted in
+                    ensureEditing()
+                    audioEngine.setMute(for: app, to: muted)
+                },
+                onDeviceSelected: { audioEngine.setDevice(for: app, deviceUID: $0) },
+                onDevicesSelected: { audioEngine.setSelectedDeviceUIDs(for: app, to: $0) },
+                onDeviceModeChange: { audioEngine.setDeviceSelectionMode(for: app, to: $0) },
+                onSelectFollowDefault: { audioEngine.setDevice(for: app, deviceUID: nil) },
+                onAppActivate: { activateApp(pid: app.id, bundleID: app.bundleID) },
+                eqSettings: eq,
+                userPresets: userPresets,
+                onEQChange: { settings in
+                    ensureEditing()
+                    audioEngine.setEQSettings(settings, for: app)
+                },
+                onUserPresetSelected: { userPreset in
+                    ensureEditing()
+                    var current = audioEngine.getEQSettings(for: app)
+                    current.bandGains = userPreset.settings.bandGains
+                    audioEngine.setEQSettings(current, for: app)
+                },
+                onSavePreset: { name, settings in store.createUserPreset(name: name, settings: settings) },
+                onDeleteUserPreset: { store.deleteUserPreset(id: $0) },
+                onRenameUserPreset: { store.updateUserPreset(id: $0, name: $1) },
+                isEQExpanded: expandedRowID == "\(outputUID):\(displayableApp.id)",
+                isParametricEQActive: paramActive,
+                onEQToggle: { toggleEQ(for: "\(outputUID):\(displayableApp.id)", scrollProxy: scrollProxy) },
+                onOpenParametricEQ: {
+                    ensureEditing()
+                    MixWindow.show(audioEngine, appKey: key)
+                },
+                isFocused: false
+            )
+        case .pinnedInactive(let info):
+            let key = info.persistenceIdentifier
+            let eq = mix.curves[key] ?? .flat
+            let paramActive = mix.appManual?[key] != nil && mix.disabledManualApps?.contains(key) != true
+            InactiveAppRow(
+                appInfo: info,
+                icon: displayableApp.icon,
+                volume: mix.volumes[key] ?? store.appSettings.defaultNewAppVolume,
+                devices: sortedDevices,
+                allConnectedDevices: audioEngine.outputDevices,
+                deviceIconOverrides: store.deviceIconOverrides,
+                knownDeviceNames: store.settings.knownDeviceNames,
+                selectedDeviceUID: audioEngine.getDeviceRoutingForInactive(identifier: key),
+                selectedDeviceUIDs: audioEngine.getSelectedDeviceUIDsForInactive(identifier: key),
+                isFollowingDefault: audioEngine.isFollowingDefaultForInactive(identifier: key),
+                defaultDeviceUID: deviceVolumeMonitor.defaultDeviceUID,
+                deviceSelectionMode: audioEngine.getDeviceSelectionModeForInactive(identifier: key),
+                isMuted: mix.mutes[key] ?? false,
+                boost: BoostLevel(rawValue: mix.boosts[key] ?? 1.0) ?? .x1,
+                gainMultiplier: max(1.0, min(4.0, mix.boosts[key] ?? 1.0)),
+                onBoostChange: { boost in
+                    ensureEditing()
+                    audioEngine.setBoostForInactive(identifier: key, to: boost)
+                },
+                onGainMultiplierChange: { mult in
+                    ensureEditing()
+                    audioEngine.setGainMultiplierForInactive(identifier: key, to: mult)
+                },
+                onVolumeChange: { volume in
+                    ensureEditing()
+                    audioEngine.setVolumeForInactive(identifier: key, to: volume)
+                },
+                onMuteChange: { muted in
+                    ensureEditing()
+                    audioEngine.setMuteForInactive(identifier: key, to: muted)
+                },
+                onDeviceSelected: { audioEngine.setDeviceRoutingForInactive(identifier: key, deviceUID: $0) },
+                onDevicesSelected: { audioEngine.setSelectedDeviceUIDsForInactive(identifier: key, to: $0) },
+                onDeviceModeChange: { audioEngine.setDeviceSelectionModeForInactive(identifier: key, to: $0) },
+                onSelectFollowDefault: { audioEngine.setDeviceRoutingForInactive(identifier: key, deviceUID: nil) },
+                eqSettings: eq,
+                userPresets: userPresets,
+                onEQChange: { settings in
+                    ensureEditing()
+                    audioEngine.setEQSettingsForInactive(settings, identifier: key)
+                },
+                onUserPresetSelected: { userPreset in
+                    ensureEditing()
+                    var current = audioEngine.getEQSettingsForInactive(identifier: key)
+                    current.bandGains = userPreset.settings.bandGains
+                    audioEngine.setEQSettingsForInactive(current, identifier: key)
+                },
+                onSavePreset: { name, settings in store.createUserPreset(name: name, settings: settings) },
+                onDeleteUserPreset: { store.deleteUserPreset(id: $0) },
+                onRenameUserPreset: { store.updateUserPreset(id: $0, name: $1) },
+                isEQExpanded: expandedRowID == "\(outputUID):\(displayableApp.id)",
+                isParametricEQActive: paramActive,
+                onEQToggle: { toggleEQ(for: "\(outputUID):\(displayableApp.id)", scrollProxy: scrollProxy) },
+                onOpenParametricEQ: {
+                    ensureEditing()
+                    MixWindow.show(audioEngine, appKey: key)
+                },
+                isFocused: false
+            )
         }
     }
 
@@ -903,9 +1271,14 @@ struct MenuBarPopupView: View {
                 deviceSelectionMode: audioEngine.getDeviceSelectionMode(for: app),
                 isMuted: audioEngine.getMute(for: app),
                 boost: audioEngine.getBoost(for: app),
+                gainMultiplier: audioEngine.getGainMultiplier(for: app),
                 onBoostChange: { boost in
                     guard canEdit() else { return }
                     audioEngine.setBoost(for: app, to: boost)
+                },
+                onGainMultiplierChange: { mult in
+                    guard canEdit() else { return }
+                    audioEngine.setGainMultiplier(for: app, to: mult)
                 },
                 meter: isPopupVisible && routed ? MeterSource(uid: editing ?? "") {
                     audioEngine.takeAppPeaks(pid: app.id, uid: editing ?? "")
@@ -1047,9 +1420,14 @@ struct MenuBarPopupView: View {
             deviceSelectionMode: mode,
             isMuted: audioEngine.getMuteForInactive(identifier: identifier),
             boost: audioEngine.getBoostForInactive(identifier: identifier),
+            gainMultiplier: audioEngine.getGainMultiplierForInactive(identifier: identifier),
             onBoostChange: { boost in
                 guard canEdit() else { return }
                 audioEngine.setBoostForInactive(identifier: identifier, to: boost)
+            },
+            onGainMultiplierChange: { mult in
+                guard canEdit() else { return }
+                audioEngine.setGainMultiplierForInactive(identifier: identifier, to: mult)
             },
             onVolumeChange: { volume in
                 guard canEdit() else { return }

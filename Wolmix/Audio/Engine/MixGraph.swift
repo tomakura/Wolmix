@@ -33,6 +33,7 @@ final class MixStrip: @unchecked Sendable {
     let effects = PluginChain()
     private var slots: [PluginSlot] = []
     private var curve: AutoEQProfile?
+    private var protection: ManualEQProcessor.Protection = .off
     private var preamp = true
     private let preparation = DispatchQueue(label: "Wolmix.effects", qos: .userInitiated)
 
@@ -56,14 +57,19 @@ final class MixStrip: @unchecked Sendable {
     func compensate(_ frames: Int) { delay.store(min(65535, max(0, frames)), ordering: .releasing) }
 
     func update(gain: Float, bypassed: Bool, eq: EQSettings = .flat, auto: AutoEQProfile? = nil,
-                usePreamp: Bool = true, profile: AutoEQProfile?, plugins: [PluginSlot]) {
+                usePreamp: Bool = true, profile: AutoEQProfile?,
+                protection: ManualEQProcessor.Protection = .off, plugins: [PluginSlot]) {
         if graphic.currentSettings != eq {
             graphic.updateSettings(eq)
             graphicEnabled.store(eq.isEnabled && eq.bandGains.contains { $0 != 0 }, ordering: .releasing)
         }
         if correction.currentProfile != auto { correction.updateProfile(auto) }
         if preamp != usePreamp { correction.setPreampEnabled(usePreamp); preamp = usePreamp }
-        if curve != profile { manual.updateProfile(profile); curve = profile }
+        if curve != profile || self.protection != protection {
+            manual.updateProfile(profile, protection: protection)
+            curve = profile
+            self.protection = protection
+        }
         if slots != plugins {
             slots = plugins
             preparation.async { [effects, rate] in effects.configure(plugins, sampleRate: rate) }
@@ -169,10 +175,19 @@ final class MixGraph {
                 let bypass = mix.bypass == true
                 let deviceGain = monitor.outputProcessingGain(for: device.id)
                 let muted = mix.outputMuted == true || monitor.muteStates[device.id] == true
+                let outputProtection = ManualEQProcessor.Protection(
+                    autoHeadroom: mix.isEQAutoHeadroomEnabled,
+                    speakerProtection: mix.isSpeakerProtectionEnabled
+                )
                 dest.strip.update(gain: muted ? 0 : deviceGain * pow(10, (mix.outputGainDB ?? 0)/20),
                                   bypassed: bypass, auto: engine.autoEQProfileForActivation(deviceUID: uid),
                                   usePreamp: store.autoEQPreampEnabled, profile: mix.manualEnabled ? mix.manual : nil,
+                                  protection: outputProtection,
                                   plugins: mix.outputEffects ?? [])
+                let appProtection = ManualEQProcessor.Protection(
+                    autoHeadroom: mix.isEQAutoHeadroomEnabled,
+                    speakerProtection: false
+                )
                 var edges: [ObjectIdentifier: Edge] = [:]
                 for (_, tap) in members {
                     let key = tap.app.persistenceIdentifier
@@ -180,7 +195,9 @@ final class MixGraph {
                     let edge = dest.edges[id] ?? Edge(rate: rate)
                     let gain = (mix.volumes[key] ?? store.appSettings.defaultNewAppVolume) * (mix.boosts[key] ?? 1)
                     edge.strip.update(gain: mix.mutes[key] == true ? 0 : gain, bypassed: bypass,
-                                      eq: mix.curves[key] ?? .flat, profile: mix.disabledManualApps?.contains(key) == true ? nil : mix.appManual?[key],
+                                      eq: mix.curves[key] ?? .flat,
+                                      profile: mix.disabledManualApps?.contains(key) == true ? nil : mix.appManual?[key],
+                                      protection: appProtection,
                                       plugins: mix.appEffects?[key] ?? [])
                     let level = (monitor.volumes[device.id] ?? 1) * (mix.volumes[key] ?? 1)
                     edge.strip.loudness(normalize: store.appSettings.loudnessEqualizationEnabled,

@@ -115,6 +115,22 @@ struct GeneralTab: View {
                 .tint(.red)
                 .controlSize(.small)
             }
+            SettingsRowDivider()
+            SettingsRow(
+                "Wolmixを終了",
+                description: "アプリを完全に終了します（⌘Q）"
+            ) {
+                Button {
+                    NSApp.terminate(nil)
+                } label: {
+                    HStack(spacing: 5) {
+                        LucideIcon(name: .power, size: 12)
+                        Text("終了")
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
         }
     }
 }

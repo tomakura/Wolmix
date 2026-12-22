@@ -116,6 +116,7 @@ struct WolmixApp: App {
         OrphanedTapCleanup.destroyOrphanedDevices()
 
         let settings = SettingsManager()
+        UpdateChecker.shared.checkAutomaticallyIfNeeded(enabled: settings.appSettings.autoCheckUpdates)
         let profileManager = AutoEQProfileManager()
         let permission = AudioRecordingPermission()
         let engine = AudioEngine(permission: permission, settingsManager: settings, autoEQProfileManager: profileManager)

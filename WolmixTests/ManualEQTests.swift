@@ -122,4 +122,53 @@ struct ManualEQTests {
         _ = render(eq)
         #expect(eq.analyzer.spectrum() == nil)
     }
+
+    @Test func simultaneousPrePostSpectrumShowsEQDifference() {
+        let eq = ManualEQProcessor(sampleRate: 48000)
+        var profile = AutoEQProfile.manualDefault
+        profile.filters = [.init(type: .peaking, frequency: 1500, gainDB: 6, q: 1.5)]
+        eq.updateProfile(profile)
+        eq.analyzer.start()
+        _ = render(eq, hz: 1500)
+        let pair = eq.analyzer.spectrumPair()!
+        let bin = 128 // 1500 Hz at 48000 / 4096
+        let diff = pair.post[bin] - pair.pre[bin]
+        #expect(abs(diff - 6.0) < 0.2)
+    }
+
+    @Test func autoHeadroomPreventsClippingAndSpeakerProtectionCutsSubBass() {
+        let eq = ManualEQProcessor(sampleRate: 48000)
+        var profile = AutoEQProfile.manualDefault
+        profile.filters = [.init(type: .peaking, frequency: 1000, gainDB: 12, q: 1)]
+        let compensation = ManualEQProcessor.autoHeadroomDB(for: profile, sampleRate: 48000)
+        #expect(compensation < -11.8 && compensation > -12.2)
+
+        eq.updateProfile(profile, protection: .init(autoHeadroom: true, speakerProtection: false))
+        let peak = render(eq, hz: 1000).suffix(4096).max()!
+        #expect(peak <= 1.0 && peak > 0.85)
+
+        // Mac built-in speaker protection adds 75 Hz Butterworth HPF -> strong attenuation at 35 Hz
+        var flat = AutoEQProfile.manualDefault
+        flat.filters = []
+        eq.updateProfile(flat, protection: .init(autoHeadroom: true, speakerProtection: true))
+        let subBass = render(eq, hz: 35).suffix(4096).max()!
+        let mid = render(eq, hz: 1000).suffix(4096).max()!
+        #expect(subBass < 0.30)
+        #expect(mid > 0.90)
+    }
+
+    @Test func smartDoubleClickChoosesFilterShapeByLocation() {
+        let plot = EQPlot(profile: .manualDefault, rate: 48000)
+        let size = CGSize(width: 600, height: 240)
+        func pt(hz: Double, db: Double) -> CGPoint {
+            let x = size.width * log(hz / 20) / log(plot.upper / 20)
+            let y = size.height * (0.5 - db / 48)
+            return CGPoint(x: x, y: y)
+        }
+        #expect(plot.suggestedBand(at: pt(hz: 35, db: 0), size: size).type == .highPass)
+        #expect(plot.suggestedBand(at: pt(hz: 15000, db: 0), size: size).type == .lowPass)
+        #expect(plot.suggestedBand(at: pt(hz: 100, db: 6), size: size).type == .lowShelf)
+        #expect(plot.suggestedBand(at: pt(hz: 8000, db: -5), size: size).type == .highShelf)
+        #expect(plot.suggestedBand(at: pt(hz: 1000, db: 4), size: size).type == .peaking)
+    }
 }

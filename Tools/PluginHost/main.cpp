@@ -122,6 +122,8 @@ int main (int argc, char** argv) {
             item->setProperty ("format", kind);
             item->setProperty ("identifier", d->createIdentifierString());
             item->setProperty ("name", d->name);
+            item->setProperty ("category", d->category);
+            item->setProperty ("manufacturer", d->manufacturerName);
             item->setProperty ("xml", d->createXml()->toString());
             list.add (var (item));
         }

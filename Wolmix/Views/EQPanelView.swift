@@ -86,7 +86,7 @@ struct EQPanelView: View {
 
                 // Preset picker on right (always visible)
                 HStack(spacing: DesignTokens.Spacing.sm) {
-                    Text("Preset")
+                    Text("プリセット")
                         .font(DesignTokens.Typography.pickerText)
                         .foregroundStyle(DesignTokens.Colors.textSecondary)
 
@@ -145,9 +145,7 @@ struct EQPanelView: View {
                 isSaveFieldFocused = true
             }
         } label: {
-            Image(systemName: "plus.circle")
-                .font(.system(size: 13))
-                .symbolRenderingMode(.hierarchical)
+            LucideIcon(name: .plus, size: 13)
                 .foregroundStyle(DesignTokens.Colors.interactiveDefault)
         }
         .buttonStyle(.plain)
@@ -169,8 +167,7 @@ struct EQPanelView: View {
             Button {
                 commitSave()
             } label: {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 9, weight: .semibold))
+                LucideIcon(name: .check, size: 11)
                     .foregroundStyle(
                         savePresetName.trimmingCharacters(in: .whitespaces).isEmpty
                             ? DesignTokens.Colors.textTertiary
@@ -185,8 +182,7 @@ struct EQPanelView: View {
             Button {
                 cancelSave()
             } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .semibold))
+                LucideIcon(name: .x, size: 11)
                     .foregroundStyle(DesignTokens.Colors.textTertiary)
             }
             .buttonStyle(.plain)
@@ -236,9 +232,7 @@ struct EQPanelView: View {
                 }
             }
         } label: {
-            Image(systemName: "pencil")
-                .font(.system(size: 12))
-                .symbolRenderingMode(.hierarchical)
+            LucideIcon(name: .pencil, size: 12)
                 .foregroundStyle(DesignTokens.Colors.interactiveDefault)
         }
         .buttonStyle(.plain)
@@ -260,8 +254,7 @@ struct EQPanelView: View {
             Button {
                 commitRename()
             } label: {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 9, weight: .semibold))
+                LucideIcon(name: .check, size: 11)
                     .foregroundStyle(
                         renamePresetName.trimmingCharacters(in: .whitespaces).isEmpty
                             ? DesignTokens.Colors.textTertiary
@@ -276,8 +269,7 @@ struct EQPanelView: View {
             Button {
                 cancelRename()
             } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .semibold))
+                LucideIcon(name: .x, size: 11)
                     .foregroundStyle(DesignTokens.Colors.textTertiary)
             }
             .buttonStyle(.plain)

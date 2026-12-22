@@ -1,4 +1,5 @@
 // Wolmix/Views/EQSliderView.swift
+import AppKit
 import SwiftUI
 
 struct EQSliderView: View {
@@ -9,6 +10,7 @@ struct EQSliderView: View {
     // Local state for smooth visual updates
     @State private var localGain: Float = 0
     @State private var isDragging: Bool = false
+    @State private var resetOnDoubleClick: Bool = false
 
     // Use design tokens for slider style variant support
     private var trackWidth: CGFloat { DesignTokens.Dimensions.sliderTrackHeight }
@@ -36,6 +38,14 @@ struct EQSliderView: View {
                     .gesture(
                         DragGesture(minimumDistance: 0)
                             .onChanged { value in
+                                if resetOnDoubleClick { return }
+                                if !isDragging && NSApp.currentEvent?.clickCount == 2 {
+                                    resetOnDoubleClick = true
+                                    isDragging = false
+                                    localGain = 0
+                                    gain = 0
+                                    return
+                                }
                                 isDragging = true
                                 // Map touch to padded range
                                 let normalizedY = (value.location.y - verticalPadding) / travelHeight
@@ -47,9 +57,11 @@ struct EQSliderView: View {
                             }
                             .onEnded { _ in
                                 isDragging = false
+                                resetOnDoubleClick = false
                             }
                     )
                     .scrollWheelStep($gain, in: range)
+                    .help("ドラッグで調整、ダブルクリックで 0 dB に戻します")
                     .overlay {
                         // All visuals - no hit testing
                         ZStack {
@@ -119,6 +131,11 @@ struct EQSliderView: View {
                 Text("Hz")
                     .font(DesignTokens.Typography.caption)
                     .foregroundStyle(DesignTokens.Colors.textTertiary)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) {
+                localGain = 0
+                gain = 0
             }
         }
         .onAppear {

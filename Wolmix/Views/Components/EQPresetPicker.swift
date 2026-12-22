@@ -17,8 +17,8 @@ enum EQPickerSection: Identifiable, Hashable {
 
     var title: String {
         switch self {
-        case .myPresets: return "My Presets"
-        case .builtIn(let cat): return cat.rawValue
+        case .myPresets: return String(localized: "マイプリセット")
+        case .builtIn(let cat): return cat.localizedTitle
         }
     }
 }
@@ -94,11 +94,11 @@ struct EQPresetPicker: View {
             sectionTitle: { $0.title },
             selectedItem: selectedItem,
             maxHeight: 320,
-            width: 100,
-            popoverWidth: 170,
+            width: 118,
+            popoverWidth: 185,
             onSelect: handleSelect
         ) { selected in
-            Text(selected?.name ?? "Custom")
+            Text(selected?.name ?? String(localized: "カスタム"))
         } itemContent: { item, isSelected in
             if item.isUserPreset {
                 UserPresetItemView(
@@ -125,8 +125,7 @@ private struct BuiltInPresetItemView: View {
                 .lineLimit(1)
             Spacer(minLength: DesignTokens.Spacing.xs)
             if isSelected {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 10, weight: .semibold))
+                LucideIcon(name: .check, size: 11)
                     .foregroundStyle(Color.accentColor)
             }
         }
@@ -148,17 +147,14 @@ private struct UserPresetItemView: View {
                 .lineLimit(1)
             Spacer(minLength: DesignTokens.Spacing.xs)
             if isSelected {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 10, weight: .semibold))
+                LucideIcon(name: .check, size: 11)
                     .foregroundStyle(Color.accentColor)
             }
             if let userID = item.userPresetID {
                 Button {
                     onDelete(userID)
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 10))
-                        .symbolRenderingMode(.hierarchical)
+                    LucideIcon(name: .x, size: 11)
                         .foregroundStyle(isHovered ? DesignTokens.Colors.interactiveHover : .clear)
                 }
                 .buttonStyle(.plain)

@@ -43,6 +43,103 @@ struct GainControl: View {
     }
 }
 
+/// Compact rotary gain knob for per-app continuous boost (0.0 dB to +12.0 dB, 0.1 dB resolution).
+/// Backed by linear multiplier 1.0...4.0 for full compatibility with saved profiles.
+struct AppGainKnob: View {
+    @Environment(\.colorScheme) private var scheme
+    let appName: String
+    @Binding var multiplier: Float
+
+    @State private var dragState: (origin: Double, travel: CGFloat)?
+
+    private static let maxDB: Double = 12.0
+
+    private var gainDB: Double {
+        let m = max(1.0, min(4.0, Double(multiplier)))
+        let db = 20.0 * log10(m)
+        return min(Self.maxDB, max(0.0, (db * 10).rounded() / 10))
+    }
+
+    private var fraction: Double {
+        gainDB / Self.maxDB
+    }
+
+    private var isBoosted: Bool {
+        gainDB >= 0.05
+    }
+
+    private var tint: Color {
+        scheme == .light ? .teal.mix(with: .black, by: 0.35) : .cyan
+    }
+
+    private func setDB(_ db: Double) {
+        let clamped = min(Self.maxDB, max(0.0, (db * 10).rounded() / 10))
+        multiplier = clamped < 0.05 ? 1.0 : Float(min(4.0, pow(10.0, clamped / 20.0)))
+    }
+
+    private var dbLabel: String {
+        isBoosted ? String(format: "+%.1f", gainDB) : "0.0"
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ZStack {
+                Circle()
+                    .trim(from: 0, to: 0.75)
+                    .stroke(.primary.opacity(0.22), lineWidth: 2)
+                    .rotationEffect(.degrees(135))
+                if isBoosted {
+                    Circle()
+                        .trim(from: 0, to: fraction * 0.75)
+                        .stroke(tint, lineWidth: 2)
+                        .rotationEffect(.degrees(135))
+                }
+                Circle()
+                    .fill(.primary.opacity(0.12))
+                    .padding(2.5)
+                Capsule()
+                    .fill(.primary)
+                    .frame(width: 1.5, height: 5.5)
+                    .offset(y: -5)
+                    .rotationEffect(.degrees(-135 + fraction * 270))
+            }
+            .frame(width: 20, height: 20)
+            .contentShape(Circle())
+            .onTapGesture(count: 2) { setDB(0) }
+            .gesture(
+                DragGesture(minimumDistance: 1)
+                    .onChanged { drag in
+                        if dragState == nil {
+                            dragState = (fraction, NSEvent.modifierFlags.contains(.shift) ? 720 : 160)
+                        }
+                        if let dragState {
+                            let nextFrac = max(0, min(1, dragState.origin - drag.translation.height / dragState.travel))
+                            setDB(nextFrac * Self.maxDB)
+                        }
+                    }
+                    .onEnded { _ in dragState = nil }
+            )
+            .scrollWheelStep(
+                Binding(get: { gainDB }, set: { setDB($0) }),
+                in: 0.0...Self.maxDB
+            )
+
+            Text(verbatim: "\(dbLabel)dB")
+                .font(.system(size: 10, weight: isBoosted ? .semibold : .regular).monospacedDigit())
+                .foregroundStyle(isBoosted ? DesignTokens.Colors.textPrimary : DesignTokens.Colors.textSecondary)
+                .frame(width: 36, alignment: .trailing)
+                .onTapGesture(count: 2) { setDB(0) }
+        }
+        .accessibilityElement()
+        .accessibilityLabel("\(appName)のゲイン")
+        .accessibilityValue("\(dbLabel) dB")
+        .accessibilityAdjustableAction { dir in
+            setDB(gainDB + (dir == .increment ? 0.5 : -0.5))
+        }
+        .help("アプリ別ゲイン（0〜+12 dB）：上下ドラッグまたはスクロールで微調整、Shiftで精密調整、ダブルクリックで 0 dB に戻します。")
+    }
+}
+
 struct EQDial: View {
     let unit: String
     @Binding var value: Double

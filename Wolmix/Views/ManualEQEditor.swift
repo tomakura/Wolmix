@@ -1,38 +1,5 @@
+import AppKit
 import SwiftUI
-
-// Owned by the target-specific editor. Keep only removed items so later edits survive undo.
-struct DeletionHistory<Item> {
-    private var removed: [(index: Int, item: Item)] = []
-    var canUndo: Bool { !removed.isEmpty }
-
-    mutating func delete(at index: Int, from items: inout [Item]) {
-        removed.append((index, items.remove(at: index)))
-        if removed.count > 20 { removed.removeFirst() }
-    }
-
-    @discardableResult
-    mutating func undo(in items: inout [Item]) -> Int? {
-        guard let last = removed.popLast() else { return nil }
-        let index = min(last.index, items.count)
-        items.insert(last.item, at: index)
-        return index
-    }
-}
-
-struct EQComparison {
-    private(set) var isB = false
-    private(set) var alternate: AutoEQProfile?
-    var history = DeletionHistory<AutoEQFilter>()
-    private var alternateHistory = DeletionHistory<AutoEQFilter>()
-
-    mutating func switchSide(current: AutoEQProfile) -> AutoEQProfile {
-        let next = alternate ?? current
-        alternate = current
-        swap(&history, &alternateHistory)
-        isB.toggle()
-        return next
-    }
-}
 
 struct ManualEQEditor: View {
     @Environment(\.colorScheme) private var scheme
@@ -42,67 +9,152 @@ struct ManualEQEditor: View {
     var graphHeight: CGFloat = 360
     @Binding var bypassed: AutoEQProfile?
     var isActive = true
-    @Binding var comparison: EQComparison
+    @Binding var history: EditHistory<AutoEQProfile>
+    @Binding var autoHeadroom: Bool
+    @Binding var speakerProtection: Bool
+    var showSpeakerProtection: Bool = false
+    var isBuiltInSpeaker: Bool = false
     @State private var warn = false
 
     @State private var dragging = false
+    @State private var dragStartProfile: AutoEQProfile?
+    @State private var lastDiscreteEditTime: Date = .distantPast
+    @State private var lastDiscreteEditTag: String = ""
     @State private var selection = 0
     @State private var pending = AutoEQFilter(type: .peaking, frequency: 1000, gainDB: 0, q: 1)
+
     private var index: Int { min(selection, max(0, value.filters.count - 1)) }
     private var value: AutoEQProfile { profile ?? bypassed ?? saved ?? .manualDefault }
     private var rate: Double { processor?.sampleRate ?? 48000 }
+    private var effectiveSpeakerProtection: Bool { showSpeakerProtection && speakerProtection }
+
+    private var currentHeadroomDB: Double {
+        guard profile != nil && (autoHeadroom || effectiveSpeakerProtection) else { return 0 }
+        return ManualEQProcessor.autoHeadroomDB(
+            for: profile,
+            sampleRate: rate,
+            speakerProtection: effectiveSpeakerProtection
+        )
+    }
 
     var body: some View {
+        let headroomDB = currentHeadroomDB
         VStack(spacing: 0) {
-            HStack {
-                Toggle("手動EQ", isOn: Binding(get: { profile != nil }, set: { enabled in
+            HStack(spacing: 14) {
+                Toggle("パラメトリックEQ", isOn: Binding(get: { profile != nil }, set: { enabled in
                     if enabled { profile = bypassed ?? saved ?? .manualDefault }
                     else { bypassed = profile; profile = nil }
                 }))
                 .toggleStyle(.switch).font(.headline)
-                Spacer()
+
+                Divider().frame(height: 22)
+
                 GainControl(title: "プリアンプ", value: Binding(
-                    get: { value.preampDB }, set: { profile?.preampDB = $0 }
+                    get: { value.preampDB },
+                    set: { next in
+                        mutateProfile(coalescingTag: "preamp") { $0.preampDB = next }
+                    }
                 ), limits: -24...24).disabled(profile == nil)
+
                 Spacer()
-                VStack(spacing: 2) {
-                    Picker("比較", selection: Binding(get: { comparison.isB }, set: { next in
-                        guard comparison.isB != next, let current = profile else { return }
-                        profile = comparison.switchSide(current: current)
-                    })) {
-                        Text("A").tag(false)
-                        Text("B").tag(true)
-                    }.pickerStyle(.segmented).frame(width: 174)
-                    Text(comparison.alternate == nil ? LocalizedStringKey("初回はAをBにコピー") :
-                            LocalizedStringKey("AとBを切り替えて試聴"))
-                        .font(.caption).foregroundStyle(.secondary)
-                }.disabled(profile == nil)
-            }.controlSize(.small).padding(.horizontal, 20).frame(height: 54)
+
+                // Anti-clipping auto headroom toggle + live attenuation readout
+                HStack(spacing: 6) {
+                    Toggle(isOn: $autoHeadroom) {
+                        HStack(spacing: 4) {
+                            LucideIcon(name: .shieldCheck, size: 13)
+                                .foregroundStyle(autoHeadroom ? Color.accentColor : .secondary)
+                            Text("音割れ防止")
+                            if profile != nil && headroomDB < -0.05 {
+                                Text(String(format: "%.1f dB", headroomDB))
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .toggleStyle(.switch)
+                    .help("EQで持ち上げた帯域のピークに合わせて全体のゲインを自動補正し、音割れ（クリッピング）を防ぎます。")
+
+                    if showSpeakerProtection {
+                        Divider().frame(height: 18)
+                        Toggle(isOn: $speakerProtection) {
+                            HStack(spacing: 4) {
+                                LucideIcon(name: .speaker, size: 13)
+                                    .foregroundStyle(speakerProtection ? Color.accentColor : .secondary)
+                                Text("スピーカー保護")
+                                if isBuiltInSpeaker && !speakerProtection {
+                                    Text("推奨")
+                                        .font(.system(size: 9, weight: .semibold))
+                                        .padding(.horizontal, 4)
+                                        .padding(.vertical, 1)
+                                        .background(Color.accentColor.opacity(0.18), in: Capsule())
+                                        .foregroundStyle(Color.accentColor)
+                                }
+                            }
+                        }
+                        .toggleStyle(.switch)
+                        .help("Mac内蔵スピーカーの特性に合わせて75 Hz以下の過度な振動を抑え、低域ブースト時のビビリや音割れを防ぎます。")
+                    }
+                }
+            }
+            .controlSize(.small)
+            .padding(.horizontal, 20)
+            .frame(height: 54)
             .background(Color.primary.opacity(0.045))
-            let plot = EQPlot(profile: value, rate: rate)
+
+            let plot = EQPlot(
+                profile: value,
+                rate: rate,
+                headroomDB: headroomDB,
+                speakerProtection: effectiveSpeakerProtection
+            )
             ZStack {
                 if let processor {
                     ManualSpectrum(processor: processor).id(ObjectIdentifier(processor))
                 }
                 plot.graph(selected: index, showValues: dragging)
                 if value.filters.isEmpty {
-                    Text(profile == nil ? LocalizedStringKey("手動EQをオンにするとバンドを追加できます。") :
+                    Text(profile == nil ? LocalizedStringKey("パラメトリックEQをオンにするとバンドを追加できます。") :
                             LocalizedStringKey("グラフをダブルクリックしてバンドを追加"))
                         .foregroundStyle(.secondary).offset(y: -48).allowsHitTesting(false)
                 }
                 if profile != nil {
-                    PlotInput(plot: plot, selected: index, select: { selection = $0 },
-                              update: { i, band in
-                        guard value.filters.indices.contains(i) else { return }
-                        profile?.filters[i] = band
-                    }, add: requestBand, onDrag: { dragging = $0 }).padding(EQPlot.insets)
+                    PlotInput(
+                        plot: plot,
+                        selected: index,
+                        select: { selection = $0 },
+                        update: { i, band in
+                            guard value.filters.indices.contains(i) else { return }
+                            if dragging {
+                                profile?.filters[i] = band
+                            } else {
+                                mutateProfile(coalescingTag: "wheel-\(i)") { current in
+                                    guard current.filters.indices.contains(i) else { return }
+                                    current.filters[i] = band
+                                }
+                            }
+                        },
+                        add: requestBand,
+                        onDrag: { active in
+                            if active && !dragging {
+                                dragStartProfile = profile
+                            } else if !active && dragging {
+                                if let start = dragStartProfile, let current = profile, start != current {
+                                    history.record(start, replacing: current)
+                                }
+                                dragStartProfile = nil
+                            }
+                            dragging = active
+                        }
+                    ).padding(EQPlot.insets)
                 }
             }
             .frame(height: graphHeight)
             .background(Color(red: 0.047, green: 0.059, blue: 0.076))
             .environment(\.colorScheme, .dark)
             .overlay(Color.black.opacity(profile == nil ? 0.2 : 0).allowsHitTesting(false))
-            .help("ダブルクリックで追加、ドラッグで調整、点の上でスクロールしてQを変更")
+            .help("ダブルクリックで位置に応じたバンドを追加、ドラッグで調整、スクロールでQを変更、Deleteで削除（⌘Z / ⇧⌘Z）")
+
             HStack(spacing: 0) {
                 ScrollViewReader { reader in
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -134,37 +186,43 @@ struct ManualEQEditor: View {
                         }
                     }.onChange(of: index) { _, next in reader.scrollTo(next) }
                 }
-                if isActive && comparison.history.canUndo {
-                    Button("削除を取り消す", systemImage: "arrow.uturn.backward") {
-                        guard var current = profile,
-                              let restored = comparison.history.undo(in: &current.filters) else { return }
-                        profile = current
-                        selection = restored
-                    }
-                    .buttonStyle(.borderless).keyboardShortcut("z", modifiers: .command)
-                }
-                Button("バンド追加", systemImage: "plus") {
+                Button {
                     requestBand(.init(type: .peaking, frequency: 1000, gainDB: 0, q: 1))
-                }.buttonStyle(.borderless).padding(.horizontal, 16)
+                } label: {
+                    HStack(spacing: 5) {
+                        LucideIcon(name: .plus, size: 13)
+                        Text("バンド追加")
+                    }
+                }
+                .buttonStyle(.borderless)
+                .padding(.horizontal, 16)
             }.disabled(profile == nil).frame(height: 38).background(Color.primary.opacity(0.04))
+
             Divider()
+
             HStack {
                 if !value.filters.isEmpty {
                     let i = index
                     let band = value.filters[i]
-                    ManualBandRow(band: Binding(get: {
-                        value.filters.indices.contains(i) ? value.filters[i] : band
-                    }, set: { updated in
-                        guard value.filters.indices.contains(i) else { return }
-                        profile?.filters[i] = updated
-                    }), upper: plot.upper, tint: controlTint(i)) {
-                        guard var current = profile, current.filters.indices.contains(i) else { return }
-                        comparison.history.delete(at: i, from: &current.filters)
-                        profile = current
-                        selection = max(0, i - 1)
-                    }
+                    ManualBandRow(
+                        band: Binding(
+                            get: { value.filters.indices.contains(i) ? value.filters[i] : band },
+                            set: { updated in
+                                guard value.filters.indices.contains(i) else { return }
+                                let isStructural = value.filters[i].type != updated.type
+                                    || value.filters[i].disabled != updated.disabled
+                                mutateProfile(coalescingTag: isStructural ? nil : "band-\(i)") { current in
+                                    guard current.filters.indices.contains(i) else { return }
+                                    current.filters[i] = updated
+                                }
+                            }
+                        ),
+                        upper: plot.upper,
+                        tint: controlTint(i),
+                        remove: { deleteSelectedBand() }
+                    )
                 } else {
-                    Text(profile == nil ? LocalizedStringKey("手動EQをオンにするとバンドを追加できます。") :
+                    Text(profile == nil ? LocalizedStringKey("パラメトリックEQをオンにするとバンドを追加できます。") :
                         LocalizedStringKey("グラフをダブルクリックしてバンドを追加"))
                         .font(.caption).foregroundStyle(.secondary)
                     Spacer()
@@ -172,6 +230,14 @@ struct ManualEQEditor: View {
             }.frame(height: 100).padding(.horizontal, 22).disabled(profile == nil)
         }
         .frame(maxWidth: .infinity)
+        .background(
+            EditorKeyboardMonitor(
+                isActive: isActive && profile != nil,
+                onUndo: performUndo,
+                onRedo: performRedo,
+                onDelete: deleteSelectedBandIfPossible
+            )
+        )
         .alert("EQの処理負荷が高くなっています", isPresented: $warn) {
             Button("追加", action: append)
             Button("キャンセル", role: .cancel) {}
@@ -183,9 +249,64 @@ struct ManualEQEditor: View {
         return scheme == .light ? tint.mix(with: .black, by: 0.4) : tint
     }
 
+    private func mutateProfile(coalescingTag: String? = nil, _ change: (inout AutoEQProfile) -> Void) {
+        guard var current = profile else { return }
+        let before = current
+        change(&current)
+        guard current != before else { return }
+        let now = Date()
+        let shouldCoalesce = coalescingTag != nil
+            && coalescingTag == lastDiscreteEditTag
+            && now.timeIntervalSince(lastDiscreteEditTime) < 0.65
+        if !shouldCoalesce {
+            history.record(before, replacing: current)
+        }
+        lastDiscreteEditTag = coalescingTag ?? ""
+        lastDiscreteEditTime = now
+        profile = current
+    }
+
+    private func performUndo() -> Bool {
+        guard let current = profile, let previous = history.undo(current: current) else { return false }
+        lastDiscreteEditTag = ""
+        profile = previous
+        selection = min(selection, max(0, previous.filters.count - 1))
+        return true
+    }
+
+    private func performRedo() -> Bool {
+        guard let current = profile, let next = history.redo(current: current) else { return false }
+        lastDiscreteEditTag = ""
+        profile = next
+        selection = min(selection, max(0, next.filters.count - 1))
+        return true
+    }
+
+    private func deleteSelectedBand() {
+        _ = deleteSelectedBandIfPossible()
+    }
+
+    @discardableResult
+    private func deleteSelectedBandIfPossible() -> Bool {
+        guard var current = profile, current.filters.indices.contains(index) else { return false }
+        let before = current
+        let removedIndex = index
+        current.filters.remove(at: removedIndex)
+        history.record(before, replacing: current)
+        lastDiscreteEditTag = ""
+        profile = current
+        selection = max(0, min(removedIndex, current.filters.count - 1))
+        return true
+    }
+
     private func append() {
-        selection = value.filters.count
-        profile?.filters.append(pending)
+        guard var current = profile else { return }
+        let before = current
+        current.filters.append(pending)
+        history.record(before, replacing: current)
+        lastDiscreteEditTag = ""
+        selection = current.filters.count - 1
+        profile = current
     }
 
     private func requestBand(_ band: AutoEQFilter) {
@@ -195,7 +316,7 @@ struct ManualEQEditor: View {
     }
 }
 
-private struct FilterSymbol: Shape {
+struct FilterSymbol: Shape {
     let type: AutoEQFilter.FilterType
 
     func path(in rect: CGRect) -> Path {
@@ -214,6 +335,63 @@ private struct FilterSymbol: Shape {
         })
         return path
     }
+
+    /// Renders a template NSImage so macOS native Menu items display the filter shape crisply.
+    @MainActor static func menuImage(for type: AutoEQFilter.FilterType) -> NSImage {
+        let size = NSSize(width: 18, height: 12)
+        let image = NSImage(size: size, flipped: true) { rect in
+            let inset = rect.insetBy(dx: 1, dy: 1.5)
+            let bezier = NSBezierPath()
+            let values: [CGFloat]
+            switch type {
+            case .peaking: values = [0.8, 0.8, 0.6, 0.1, 0.6, 0.8, 0.8]
+            case .notch: values = [0.2, 0.2, 0.25, 1, 0.25, 0.2, 0.2]
+            case .lowShelf: values = [0.1, 0.1, 0.2, 0.6, 0.8, 0.8]
+            case .highShelf: values = [0.8, 0.8, 0.6, 0.2, 0.1, 0.1]
+            case .lowPass: values = [0.2, 0.2, 0.2, 0.3, 0.6, 1]
+            case .highPass: values = [1, 0.6, 0.3, 0.2, 0.2, 0.2]
+            }
+            for (i, y) in values.enumerated() {
+                let pt = NSPoint(
+                    x: inset.minX + inset.width * CGFloat(i) / CGFloat(values.count - 1),
+                    y: inset.minY + inset.height * y
+                )
+                if i == 0 { bezier.move(to: pt) } else { bezier.line(to: pt) }
+            }
+            bezier.lineWidth = 1.6
+            bezier.lineCapStyle = .round
+            bezier.lineJoinStyle = .round
+            NSColor.labelColor.setStroke()
+            bezier.stroke()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+}
+
+extension AutoEQFilter.FilterType {
+    var displayName: String {
+        switch self {
+        case .peaking: return "Peak"
+        case .lowShelf: return "Low Shelf"
+        case .highShelf: return "High Shelf"
+        case .highPass: return "High Pass"
+        case .lowPass: return "Low Pass"
+        case .notch: return "Notch"
+        }
+    }
+
+    var usageSummary: String {
+        switch self {
+        case .peaking: return String(localized: "特定の帯域を上げ下げ")
+        case .lowShelf: return String(localized: "低域全体をまとめて増減")
+        case .highShelf: return String(localized: "高域全体をまとめて増減")
+        case .highPass: return String(localized: "不要な超低域をカット")
+        case .lowPass: return String(localized: "高域のノイズをカット")
+        case .notch: return String(localized: "特定の共振を狭く除去")
+        }
+    }
 }
 
 private struct ManualBandRow: View {
@@ -222,19 +400,35 @@ private struct ManualBandRow: View {
     let tint: Color
     let remove: () -> Void
 
+    private static let orderedTypes: [AutoEQFilter.FilterType] = [
+        .peaking, .lowShelf, .highShelf, .highPass, .lowPass, .notch
+    ]
+
     var body: some View {
         HStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 Toggle("有効", isOn: Binding(get: { band.disabled != true }, set: { band.disabled = !$0 }))
                     .toggleStyle(.switch).tint(tint)
-                Picker("種類", selection: $band.type) {
-                    Text("Peak").tag(AutoEQFilter.FilterType.peaking)
-                    Text("Low Shelf").tag(AutoEQFilter.FilterType.lowShelf)
-                    Text("High Shelf").tag(AutoEQFilter.FilterType.highShelf)
-                    Text("Low Pass").tag(AutoEQFilter.FilterType.lowPass)
-                    Text("High Pass").tag(AutoEQFilter.FilterType.highPass)
-                    Text("Notch").tag(AutoEQFilter.FilterType.notch)
-                }.labelsHidden().frame(width: 122)
+
+                Menu {
+                    ForEach(Self.orderedTypes, id: \.self) { type in
+                        Button {
+                            band.type = type
+                        } label: {
+                            Image(nsImage: FilterSymbol.menuImage(for: type))
+                            Text("\(type.displayName) — \(type.usageSummary)")
+                        }
+                    }
+                } label: {
+                    Label {
+                        Text(band.type.displayName)
+                    } icon: {
+                        Image(nsImage: FilterSymbol.menuImage(for: band.type))
+                    }
+                }
+                .menuStyle(.button)
+                .frame(width: 132, alignment: .leading)
+                .help(band.type.usageSummary)
             }
             Divider().frame(height: 62)
             Spacer()
@@ -244,7 +438,13 @@ private struct ManualBandRow: View {
             }
             field("Q", $band.q, 0.1...20)
             Spacer()
-            Button("削除", systemImage: "trash", action: remove).labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.secondary)
+            Button(action: remove) {
+                LucideIcon(name: .trash2, size: 14)
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("バンドを削除")
+            .help("選択中のバンドを削除（Delete）")
         }
         .controlSize(.small)
     }
@@ -256,46 +456,133 @@ private struct ManualBandRow: View {
     }
 }
 
+private enum FFTDisplayMode: String, CaseIterable, Identifiable {
+    case pre
+    case diff
+    case post
+    var id: String { rawValue }
+}
+
 private struct ManualSpectrum: View {
     let processor: ManualEQProcessor
-    @State private var before = false
-    @State private var bins: [Float] = []
-    @State private var input = MeterEnvelope()
-    @State private var output = MeterEnvelope()
+    @State private var mode: FFTDisplayMode = .diff
+    @State private var preBins: [Float] = []
+    @State private var postBins: [Float] = []
+    @State private var inputLeft = MeterEnvelope()
+    @State private var inputRight = MeterEnvelope()
+    @State private var outputLeft = MeterEnvelope()
+    @State private var outputRight = MeterEnvelope()
     @State private var clipUntil = Date.distantPast
     @State private var host: NSView?
 
     var body: some View {
         ZStack(alignment: .top) {
-            HStack {
-                Picker("FFT", selection: $before) {
-                    Text("処理前").tag(true)
-                    Text("処理後").tag(false)
-                }.pickerStyle(.segmented).frame(width: 170)
-                Spacer()
-                Text(verbatim: "IN").font(.caption2.monospaced())
-                levelBar(input)
-                Text(verbatim: "OUT").font(.caption2.monospaced())
-                levelBar(output)
-                Text("CLIP").foregroundStyle(clipUntil > Date() ? Color.red : .secondary)
-            }.controlSize(.small).padding(.leading, 46).padding(.trailing, 12).padding(.top, 4)
-            Canvas { context, size in
-                var path = Path()
-                let upper = min(20000, processor.sampleRate / 2)
-                for i in bins.indices {
-                    let hz = Double(i) * processor.sampleRate / Double(ManualEQAnalyzer.size)
-                    guard hz >= 20 && hz <= upper else { continue }
-                    let x = size.width * log(hz / 20) / log(upper / 20)
-                    let y = size.height * min(1, max(0, -Double(bins[i]) / 96))
-                    let point = CGPoint(x: x, y: y)
-                    if path.isEmpty { path.move(to: point) } else { path.addLine(to: point) }
+            HStack(spacing: 10) {
+                Picker("FFT", selection: $mode) {
+                    Text("処理前").tag(FFTDisplayMode.pre)
+                    Text("比較").tag(FFTDisplayMode.diff)
+                    Text("処理後").tag(FFTDisplayMode.post)
                 }
-                guard !path.isEmpty else { return }
-                context.stroke(path, with: .color(.white.opacity(0.45)), lineWidth: 1)
-                path.addLine(to: CGPoint(x: size.width, y: size.height))
-                path.addLine(to: CGPoint(x: 0, y: size.height))
-                path.closeSubpath()
-                context.fill(path, with: .color(.white.opacity(0.08)))
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 196)
+
+                if mode == .diff {
+                    HStack(spacing: 8) {
+                        HStack(spacing: 3) {
+                            Circle().fill(Color.cyan.opacity(0.85)).frame(width: 6, height: 6)
+                            Text("増加").font(.caption2).foregroundStyle(.secondary)
+                        }
+                        HStack(spacing: 3) {
+                            Circle().fill(Color.orange.opacity(0.85)).frame(width: 6, height: 6)
+                            Text("減少").font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                Spacer()
+
+                Text(verbatim: "IN").font(.caption2.monospaced()).foregroundStyle(.secondary)
+                stereoBar(left: inputLeft, right: inputRight)
+                Text(verbatim: "OUT").font(.caption2.monospaced()).foregroundStyle(.secondary)
+                stereoBar(left: outputLeft, right: outputRight)
+                Text("CLIP")
+                    .font(.caption2.monospaced().weight(clipUntil > Date() ? .bold : .regular))
+                    .foregroundStyle(clipUntil > Date() ? Color.red : .secondary)
+            }
+            .controlSize(.small)
+            .padding(.leading, 46)
+            .padding(.trailing, 12)
+            .padding(.top, 5)
+
+            Canvas { context, size in
+                let upper = min(20000, processor.sampleRate / 2)
+                guard upper > 20 else { return }
+
+                func points(for bins: [Float]) -> [CGPoint] {
+                    var result: [CGPoint] = []
+                    result.reserveCapacity(bins.count)
+                    for i in bins.indices {
+                        let hz = Double(i) * processor.sampleRate / Double(ManualEQAnalyzer.size)
+                        guard hz >= 20 && hz <= upper else { continue }
+                        let x = size.width * log(hz / 20) / log(upper / 20)
+                        let y = size.height * min(1, max(0, -Double(bins[i]) / 96))
+                        result.append(CGPoint(x: x, y: y))
+                    }
+                    return result
+                }
+
+                switch mode {
+                case .pre:
+                    let pts = points(for: preBins)
+                    drawSingleSpectrum(pts, in: &context, size: size, stroke: .white.opacity(0.45), fill: .white.opacity(0.08))
+                case .post:
+                    let pts = points(for: postBins)
+                    drawSingleSpectrum(pts, in: &context, size: size, stroke: .white.opacity(0.55), fill: .white.opacity(0.10))
+                case .diff:
+                    let prePts = points(for: preBins)
+                    let postPts = points(for: postBins)
+                    guard prePts.count == postPts.count, prePts.count >= 2 else { return }
+
+                    // Color-coded boost (cyan: post higher than pre => smaller Y) vs cut (orange: post lower than pre => larger Y)
+                    var boostPath = Path()
+                    var cutPath = Path()
+                    for i in 0..<(prePts.count - 1) {
+                        let p0 = prePts[i], p1 = prePts[i + 1]
+                        let q0 = postPts[i], q1 = postPts[i + 1]
+                        let d0 = p0.y - q0.y // positive when post is louder (higher on screen)
+                        let d1 = p1.y - q1.y
+                        if d0 >= 0 && d1 >= 0 {
+                            if d0 > 0.3 || d1 > 0.3 {
+                                addQuad(&boostPath, p0, p1, q1, q0)
+                            }
+                        } else if d0 <= 0 && d1 <= 0 {
+                            if d0 < -0.3 || d1 < -0.3 {
+                                addQuad(&cutPath, p0, p1, q1, q0)
+                            }
+                        } else {
+                            let t = d0 / (d0 - d1)
+                            let mid = CGPoint(x: p0.x + (p1.x - p0.x) * t, y: p0.y + (p1.y - p0.y) * t)
+                            if d0 > 0 {
+                                addTri(&boostPath, p0, mid, q0)
+                                addTri(&cutPath, mid, p1, q1)
+                            } else {
+                                addTri(&cutPath, p0, mid, q0)
+                                addTri(&boostPath, mid, p1, q1)
+                            }
+                        }
+                    }
+                    context.fill(boostPath, with: .color(Color.cyan.opacity(0.32)))
+                    context.fill(cutPath, with: .color(Color.orange.opacity(0.32)))
+
+                    var preLine = Path()
+                    preLine.addLines(prePts)
+                    context.stroke(preLine, with: .color(.white.opacity(0.28)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+
+                    var postLine = Path()
+                    postLine.addLines(postPts)
+                    context.stroke(postLine, with: .color(.white.opacity(0.65)), lineWidth: 1.2)
+                }
             }
             .padding(EQPlot.insets)
         }
@@ -303,25 +590,38 @@ private struct ManualSpectrum: View {
         .task {
             let analyzer = processor.analyzer
             defer { analyzer.stop() }
-            bins = []
-            var activeTap: Bool?
+            preBins = []
+            postBins = []
+            var running = false
             while !Task.isCancelled {
                 let visible = host?.window?.occlusionState.contains(.visible) == true && host?.isHiddenOrHasHiddenAncestor == false
-                if activeTap != (visible ? before : nil) {
-                    bins = []
+                if running != visible {
+                    preBins = []
+                    postBins = []
                     if visible {
-                        _ = analyzer.takeLevels()
-                        input = MeterEnvelope()
-                        output = MeterEnvelope()
-                        analyzer.start(before: before)
-                    } else { analyzer.stop() }
-                    activeTap = visible ? before : nil
+                        _ = analyzer.takeStereoInputPeaks()
+                        _ = analyzer.takeStereoOutputPeaks()
+                        inputLeft = MeterEnvelope()
+                        inputRight = MeterEnvelope()
+                        outputLeft = MeterEnvelope()
+                        outputRight = MeterEnvelope()
+                        analyzer.start()
+                    } else {
+                        analyzer.stop()
+                    }
+                    running = visible
                 }
                 if visible {
-                    let peaks = analyzer.takeLevels()
-                    input.advance(amplitude: peaks.x, seconds: 0.033)
-                    output.advance(amplitude: peaks.y, seconds: 0.033)
-                    if let frame = analyzer.spectrum() { bins = frame }
+                    let inStereo = analyzer.takeStereoInputPeaks()
+                    let outStereo = analyzer.takeStereoOutputPeaks()
+                    inputLeft.advance(amplitude: inStereo.x, seconds: 0.033)
+                    inputRight.advance(amplitude: inStereo.y, seconds: 0.033)
+                    outputLeft.advance(amplitude: outStereo.x, seconds: 0.033)
+                    outputRight.advance(amplitude: outStereo.y, seconds: 0.033)
+                    if let pair = analyzer.spectrumPair() {
+                        preBins = pair.pre
+                        postBins = pair.post
+                    }
                     if analyzer.takeClip() { clipUntil = Date().addingTimeInterval(1) }
                     else if clipUntil != .distantPast && clipUntil < Date() { clipUntil = .distantPast }
                 }
@@ -331,12 +631,53 @@ private struct ManualSpectrum: View {
         }
     }
 
-    private func levelBar(_ meter: MeterEnvelope) -> some View {
-        ZStack(alignment: .leading) {
-            Rectangle().fill(.white.opacity(0.15))
-            Rectangle().fill(meter.level >= 1 ? Color.red : .green)
-                .frame(width: CGFloat(meter.level) * 84)
-        }.frame(width: 84, height: 5)
+    private func drawSingleSpectrum(_ pts: [CGPoint], in context: inout GraphicsContext, size: CGSize, stroke: Color, fill: Color) {
+        guard pts.count >= 2 else { return }
+        var path = Path()
+        path.addLines(pts)
+        context.stroke(path, with: .color(stroke), lineWidth: 1)
+        path.addLine(to: CGPoint(x: pts.last!.x, y: size.height))
+        path.addLine(to: CGPoint(x: pts.first!.x, y: size.height))
+        path.closeSubpath()
+        context.fill(path, with: .color(fill))
+    }
+
+    private func addQuad(_ path: inout Path, _ a: CGPoint, _ b: CGPoint, _ c: CGPoint, _ d: CGPoint) {
+        path.move(to: a)
+        path.addLine(to: b)
+        path.addLine(to: c)
+        path.addLine(to: d)
+        path.closeSubpath()
+    }
+
+    private func addTri(_ path: inout Path, _ a: CGPoint, _ b: CGPoint, _ c: CGPoint) {
+        path.move(to: a)
+        path.addLine(to: b)
+        path.addLine(to: c)
+        path.closeSubpath()
+    }
+
+    /// Unified StereoMeter bar styling (L/R dual bars, green->yellow->red + peak hold tick).
+    private func stereoBar(left: MeterEnvelope, right: MeterEnvelope) -> some View {
+        Canvas { context, size in
+            let h = (size.height - 2) / 2
+            for (i, channel) in [left, right].enumerated() {
+                let rect = CGRect(x: 0, y: CGFloat(i) * (h + 2), width: size.width, height: h)
+                context.fill(Path(rect), with: .color(.white.opacity(0.16)))
+                for (lo, hi, tint) in [(0.0, 0.8, Color.green), (0.8, 0.95, .yellow), (0.95, 1.0, .red)] {
+                    let end = min(hi, Double(channel.level))
+                    guard end > lo else { continue }
+                    let segment = CGRect(x: lo * size.width, y: rect.minY, width: (end - lo) * size.width, height: h)
+                    context.fill(Path(segment), with: .color(tint))
+                }
+                if channel.peak > 0 {
+                    let x = max(0, CGFloat(channel.peak) * size.width - 2)
+                    context.fill(Path(CGRect(x: x, y: rect.minY, width: 2, height: h)),
+                                 with: .color(channel.peak >= 1 ? .red : .white))
+                }
+            }
+        }
+        .frame(width: 84, height: 8)
     }
 
     private struct WindowProbe: NSViewRepresentable {
@@ -354,14 +695,22 @@ struct EQPlot {
     static let insets = EdgeInsets(top: 34, leading: 40, bottom: 26, trailing: 22)
     let profile: AutoEQProfile
     let rate: Double
+    let headroomDB: Double
+    let speakerProtection: Bool
     let coefficients: [Double]
     var upper: Double { min(20_000, rate / 2 - 1) }
 
-    init(profile: AutoEQProfile, rate: Double) {
+    init(profile: AutoEQProfile, rate: Double, headroomDB: Double = 0, speakerProtection: Bool = false) {
         self.profile = profile
         self.rate = rate
+        self.headroomDB = headroomDB
+        self.speakerProtection = speakerProtection
+        var bands = profile.manualBands(sampleRate: rate)
+        if speakerProtection {
+            bands.insert(ManualEQProcessor.speakerProtectionFilter, at: 0)
+        }
         coefficients = BiquadMath.coefficientsForAutoEQFilters(
-            profile.manualBands(sampleRate: rate), sampleRate: rate, profileOptimizedRate: rate)
+            bands, sampleRate: rate, profileOptimizedRate: rate)
     }
 
     // Evaluate each normalized biquad on the unit circle.
@@ -373,7 +722,7 @@ struct EQPlot {
             let imag = (a - d) * s
             return max(1e-24, real * real + imag * imag)
         }
-        var db = Double(profile.preampDB)
+        var db = Double(profile.preampDB) + headroomDB
         let k = coefficients
         for i in stride(from: 0, to: k.count, by: 5) {
             db += 10 * log10(power(k[i], k[i+1], k[i+2]) / power(1, k[i+3], k[i+4]))
@@ -391,6 +740,30 @@ struct EQPlot {
         result.frequency = 20 * pow(upper / 20, min(1, max(0, p.x / max(1, size.width))))
         if band.hasGain { result.gainDB = Float(min(24, max(-24, 24 - 48 * p.y / max(1, size.height)))) }
         return result
+    }
+
+    /// Context-aware initial filter shape when double-clicking on the EQ graph:
+    /// - Far left (< 60 Hz) → High Pass
+    /// - Far right (> 12 kHz) → Low Pass
+    /// - Low region (< 140 Hz, |gain| >= 3.5 dB) → Low Shelf
+    /// - High region (> 6 kHz, |gain| >= 3.5 dB) → High Shelf
+    /// - Everywhere else → Peaking
+    func suggestedBand(at p: CGPoint, size: CGSize) -> AutoEQFilter {
+        let hz = 20 * pow(upper / 20, min(1, max(0, p.x / max(1, size.width))))
+        let gainDB = Float(min(24, max(-24, 24 - 48 * p.y / max(1, size.height))))
+        if hz < 60 {
+            return AutoEQFilter(type: .highPass, frequency: hz, gainDB: 0, q: 0.71)
+        }
+        if hz > 12_000 {
+            return AutoEQFilter(type: .lowPass, frequency: hz, gainDB: 0, q: 0.71)
+        }
+        if hz < 140 && abs(gainDB) >= 3.5 {
+            return AutoEQFilter(type: .lowShelf, frequency: hz, gainDB: gainDB, q: 0.71)
+        }
+        if hz > 6_000 && abs(gainDB) >= 3.5 {
+            return AutoEQFilter(type: .highShelf, frequency: hz, gainDB: gainDB, q: 0.71)
+        }
+        return AutoEQFilter(type: .peaking, frequency: hz, gainDB: gainDB, q: 1)
     }
 
     static func tint(_ i: Int) -> Color {
@@ -411,6 +784,20 @@ struct EQPlot {
                      at: CGPoint(x: -9, y: -17), anchor: .trailing)
             ctx.draw(Text("Hz").font(.caption2).foregroundColor(.secondary),
                      at: CGPoint(x: -9, y: size.height + 13), anchor: .trailing)
+
+            // Subtle speaker protection zone shading (< 75 Hz) when Mac speaker protection is active
+            if speakerProtection {
+                let cutoffX = size.width * log(75.0 / 20.0) / log(upper / 20.0)
+                ctx.fill(
+                    Path(CGRect(x: 0, y: 0, width: cutoffX, height: size.height)),
+                    with: .color(Color.cyan.opacity(0.06))
+                )
+                var cutLine = Path()
+                cutLine.move(to: CGPoint(x: cutoffX, y: 0))
+                cutLine.addLine(to: CGPoint(x: cutoffX, y: size.height))
+                ctx.stroke(cutLine, with: .color(Color.cyan.opacity(0.32)), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            }
+
             func grid(_ start: CGPoint, _ end: CGPoint, _ major: Bool = false) {
                 var line = Path()
                 line.move(to: start)
@@ -526,8 +913,7 @@ struct PlotInput: NSViewRepresentable {
             dragging = hit(p)
             if let dragging { input.select(dragging) }
             else if event.clickCount == 2 {
-                input.add(input.plot.moved(.init(type: .peaking, frequency: 1000, gainDB: 0, q: 1),
-                                           to: p, size: bounds.size))
+                input.add(input.plot.suggestedBand(at: p, size: bounds.size))
             }
         }
 

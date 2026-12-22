@@ -22,7 +22,9 @@ struct InactiveAppRow: View {
     let deviceSelectionMode: DeviceSelectionMode
     let isMuted: Bool
     let boost: BoostLevel
+    let gainMultiplier: Float?
     let onBoostChange: (BoostLevel) -> Void
+    let onGainMultiplierChange: ((Float) -> Void)?
     let onVolumeChange: (Float) -> Void
     let onMuteChange: (Bool) -> Void
     let onDeviceSelected: (String) -> Void
@@ -59,7 +61,9 @@ struct InactiveAppRow: View {
         deviceSelectionMode: DeviceSelectionMode = .single,
         isMuted: Bool = false,
         boost: BoostLevel = .x1,
+        gainMultiplier: Float? = nil,
         onBoostChange: @escaping (BoostLevel) -> Void = { _ in },
+        onGainMultiplierChange: ((Float) -> Void)? = nil,
         onVolumeChange: @escaping (Float) -> Void,
         onMuteChange: @escaping (Bool) -> Void,
         onDeviceSelected: @escaping (String) -> Void,
@@ -93,7 +97,9 @@ struct InactiveAppRow: View {
         self.deviceSelectionMode = deviceSelectionMode
         self.isMuted = isMuted
         self.boost = boost
+        self.gainMultiplier = gainMultiplier
         self.onBoostChange = onBoostChange
+        self.onGainMultiplierChange = onGainMultiplierChange
         self.onVolumeChange = onVolumeChange
         self.onMuteChange = onMuteChange
         self.onDeviceSelected = onDeviceSelected
@@ -141,12 +147,14 @@ struct InactiveAppRow: View {
                     defaultDeviceUID: defaultDeviceUID,
                     deviceSelectionMode: deviceSelectionMode,
                     boost: boost,
+                    gainMultiplier: gainMultiplier,
                     isEQExpanded: isEQExpanded,
                     is10BandEQActive: localEQSettings.isEnabled && localEQSettings.bandGains.contains(where: { $0 != 0 }),
                     isParametricEQActive: isParametricEQActive,
                     onVolumeChange: onVolumeChange,
                     onMuteChange: onMuteChange,
                     onBoostChange: onBoostChange,
+                    onGainMultiplierChange: onGainMultiplierChange,
                     onDeviceSelected: onDeviceSelected,
                     onDevicesSelected: onDevicesSelected,
                     onDeviceModeChange: onDeviceModeChange,
@@ -156,7 +164,8 @@ struct InactiveAppRow: View {
                     isRowFocused: isFocused
                 )
             }
-            .frame(height: DesignTokens.Dimensions.rowContentHeight)
+            .frame(minHeight: 46)
+            .padding(.vertical, 2)
         } expandedContent: {
             // EQ panel
             EQPanelView(

@@ -48,7 +48,7 @@ struct SettingsRootView: View {
             .tabItem { Label("Shortcuts", systemImage: "command") }
             .tag(Section.shortcuts)
 
-            AboutTab()
+            AboutTab(settings: settings)
                 .tabItem { Label("About", systemImage: "info.circle") }
                 .tag(Section.about)
         }

@@ -1,9 +1,11 @@
+import AppKit
 import SwiftUI
 
 private struct MixSelectors: View {
     let engine: AudioEngine
     let uid: String
     let slot: MixSlot
+    var compactProfile = false
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 12) {
@@ -11,7 +13,7 @@ private struct MixSelectors: View {
                 Text("編集中の出力").font(.caption).foregroundStyle(.secondary)
                 Picker("編集中の出力", selection: Binding(get: { uid }, set: { engine.activateMix($0) })) {
                     ForEach(engine.outputDevices) { output in Text(output.name).tag(output.uid) }
-                }.labelsHidden().pickerStyle(.menu).frame(maxWidth: .infinity, alignment: .leading)
+                }.labelsHidden().pickerStyle(.menu).frame(maxWidth: compactProfile ? 230 : .infinity, alignment: .leading)
                 .help("音量・EQを編集する出力を選びます。Macの既定出力は変わりません。")
             }
             VStack(alignment: .leading, spacing: 3) {
@@ -20,10 +22,14 @@ private struct MixSelectors: View {
                     ForEach(engine.settingsManager.mixBook.devices[uid] ?? []) { item in
                         Text(item.name).tag(item.id)
                     }
-                }.labelsHidden().pickerStyle(.menu).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .frame(maxWidth: compactProfile ? nil : .infinity, alignment: .leading)
+                .frame(maxWidth: compactProfile ? 180 : nil, alignment: .leading)
+                .fixedSize(horizontal: compactProfile, vertical: false)
             }
-        }.lineLimit(1).truncationMode(.middle)
-
+        }.lineLimit(1).truncationMode(.tail)
     }
 }
 
@@ -48,21 +54,21 @@ struct MixControls: View {
                 MixSelectors(engine: engine, uid: uid, slot: slot)
                 Button("EQ / FX") { MixWindow.show(engine) }.keyboardShortcut("e", modifiers: .command)
                     .fixedSize()
-            }.lineLimit(1).truncationMode(.middle)
+            }.lineLimit(1).truncationMode(.tail)
             if let current = engine.outputDevices.first(where: { $0.uid == engine.deviceVolumeMonitor.defaultDeviceUID }),
                current.uid != uid {
                 Text("Macの既定出力：\(current.name)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             if store.recentlyInitializedMixUID == uid {
                 HStack(spacing: 6) {
-                    Image(systemName: "info.circle").foregroundStyle(.secondary)
+                    LucideIcon(name: .info, size: 13).foregroundStyle(.secondary)
                     Text("初回のため各アプリの音量と消音を引き継ぎました")
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     Spacer()
                     Button {
                         store.dismissRecentlyInitializedMixNotice()
                     } label: {
-                        Image(systemName: "xmark").font(.system(size: 10, weight: .semibold))
+                        LucideIcon(name: .x, size: 11, strokeWidth: 2.2)
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
@@ -116,13 +122,12 @@ struct MixControls: View {
                     .monospacedDigit().frame(width: 40, alignment: .trailing)
                 if engine.deviceVolumeMonitor.defaultDeviceUID != uid {
                     Button("既定にする") { engine.setDefaultOutputDevice(device.id) }
-                } else {
-                    Label("既定出力", systemImage: "checkmark").foregroundStyle(.secondary)
                 }
             }.padding(.vertical, 3)
             if deviceMuted {
-                HStack {
-                    Label("デバイス全体が消音中", systemImage: "speaker.slash.fill").foregroundStyle(DesignTokens.Colors.warningText)
+                HStack(spacing: 6) {
+                    LucideIcon(name: .volumeX, size: 13).foregroundStyle(DesignTokens.Colors.warningText)
+                    Text("デバイス全体が消音中").foregroundStyle(DesignTokens.Colors.warningText)
                     Spacer()
                     Button("デバイスの消音を解除") {
                         engine.deviceVolumeMonitor.setMute(for: device.id, to: false)
@@ -140,8 +145,9 @@ struct MixControls: View {
                 ProcessingToggle(bypass: binding(\.bypass, false))
             }.toggleStyle(.switch).padding(.vertical, 2)
             if mixMuted.wrappedValue {
-                HStack {
-                    Label("この出力のアプリ音声を消音中（システム音は別）", systemImage: "speaker.slash.fill")
+                HStack(spacing: 6) {
+                    LucideIcon(name: .volumeX, size: 13).foregroundStyle(DesignTokens.Colors.warningText)
+                    Text("この出力のアプリ音声を消音中（システム音は別）")
                         .foregroundStyle(DesignTokens.Colors.warningText)
                         .lineLimit(1)
                     Spacer()
@@ -172,7 +178,7 @@ enum MixWindow {
             let panel = NSWindow(contentViewController: NSHostingController(rootView: MixEditor(engine: engine, selection: selection)))
             panel.title = "Wolmix · EQ & FX"
             panel.isReleasedWhenClosed = false
-            panel.setContentSize(NSSize(width: 940, height: 760))
+            panel.setContentSize(NSSize(width: 960, height: 760))
             panel.center()
             window = panel
         }
@@ -192,35 +198,97 @@ struct MixEditor: View {
         _selection = State(initialValue: initial)
     }
 
-    private var targets: [String: String] {
-        var names: [String: String] = [:]
-        for item in store.getPinnedAppInfo() { names[item.persistenceIdentifier] = item.displayName }
-        for app in engine.apps { names[app.persistenceIdentifier] = app.name }
-        if !selection.key.isEmpty && names[selection.key] == nil { names[selection.key] = selection.key }
-        return names
+    private struct TargetEntry: Identifiable {
+        let id: String
+        let name: String
+        let icon: NSImage
     }
+
+    private var targetEntries: [TargetEntry] {
+        var map: [String: TargetEntry] = [:]
+        for item in store.getPinnedAppInfo() {
+            let icon = Self.sizedIcon(DisplayableApp.loadIcon(bundleID: item.bundleID))
+            map[item.persistenceIdentifier] = TargetEntry(id: item.persistenceIdentifier, name: item.displayName, icon: icon)
+        }
+        for app in engine.apps {
+            let icon = Self.sizedIcon(app.icon)
+            map[app.persistenceIdentifier] = TargetEntry(id: app.persistenceIdentifier, name: app.name, icon: icon)
+        }
+        if !selection.key.isEmpty && map[selection.key] == nil {
+            let fallback = Self.sizedIcon(DisplayableApp.loadIcon(bundleID: selection.key))
+            map[selection.key] = TargetEntry(id: selection.key, name: selection.key, icon: fallback)
+        }
+        return map.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    private static func sizedIcon(_ source: NSImage) -> NSImage {
+        let copy = source.copy() as? NSImage ?? source
+        copy.size = NSSize(width: 16, height: 16)
+        return copy
+    }
+
     private var store: SettingsManager { engine.settingsManager }
     var body: some View {
         let book = store.mixBook
-        let names = targets
+        let entries = targetEntries
         let key = selection.key
         let effects = selection.effects
         if let uid = book.current, let slot = book.active(uid) {
-            let name = engine.outputDevices.first { $0.uid == uid }?.name ?? uid
+            let device = engine.outputDevices.first { $0.uid == uid }
+            let name = device?.name ?? uid
+            let selectedEntry = entries.first { $0.id == key }
             VStack(spacing: 0) {
-                HStack(alignment: .bottom, spacing: 16) {
-                    MixSelectors(engine: engine, uid: uid, slot: slot)
+                HStack(alignment: .bottom, spacing: 12) {
+                    // 1. Output + Profile + Profile Management grouped tightly together
+                    MixSelectors(engine: engine, uid: uid, slot: slot, compactProfile: true)
+                    MixProfileControls(engine: engine, uid: uid, output: name, slot: slot).id(slot.id)
+
+                    Divider().frame(height: 24)
+
+                    // 2. Target picker with app icons
                     VStack(alignment: .leading, spacing: 3) {
                         Text("処理対象").font(.caption).foregroundStyle(.secondary)
-                        Picker("処理対象", selection: $selection.key) {
-                            Text("出力全体").tag("")
-                            ForEach(names.keys.sorted(), id: \.self) { id in
-                                Text(names[id] ?? id).tag(id)
+                        Menu {
+                            Button {
+                                selection.key = ""
+                            } label: {
+                                Image(nsImage: LucideIcon.nsImage(for: .speaker, size: 13))
+                                Text("出力全体")
                             }
-                        }.labelsHidden()
-                    }.frame(width: 170)
-                    MixProfileControls(engine: engine, uid: uid, output: name, slot: slot).id(slot.id)
+                            if !entries.isEmpty {
+                                Divider()
+                                ForEach(entries) { entry in
+                                    Button {
+                                        selection.key = entry.id
+                                    } label: {
+                                        Image(nsImage: entry.icon)
+                                        Text(entry.name)
+                                    }
+                                }
+                            }
+                        } label: {
+                            if let entry = selectedEntry {
+                                Label {
+                                    Text(entry.name)
+                                } icon: {
+                                    Image(nsImage: entry.icon)
+                                }
+                            } else {
+                                Label {
+                                    Text("出力全体")
+                                } icon: {
+                                    Image(nsImage: LucideIcon.nsImage(for: .speaker, size: 13))
+                                }
+                            }
+                        }
+                        .menuStyle(.button)
+                        .frame(width: 176, alignment: .leading)
+                    }
+
+                    Spacer(minLength: 8)
                     Divider().frame(height: 24)
+
+                    // 3. EQ / FX mode switch
                     Picker("EQ / FX", selection: $selection.effects) {
                         Text("EQ").tag(false)
                         Text("FX").tag(true)
@@ -230,13 +298,19 @@ struct MixEditor: View {
                 ProcessingStatus(engine: engine, uid: uid, slot: slot, key: key)
                 GeometryReader { space in
                     ScrollView {
-                        StripEditor(engine: engine, uid: uid, id: slot.id, key: key, effects: effects,
-                                    graphHeight: max(270, space.size.height - 198))
-                            .id("\(uid):\(slot.id):\(key)")
+                        StripEditor(
+                            engine: engine,
+                            uid: uid,
+                            id: slot.id,
+                            key: key,
+                            effects: effects,
+                            graphHeight: max(270, space.size.height - 198),
+                            isBuiltInSpeaker: device?.isMacBuiltInSpeaker == true
+                        )
+                        .id("\(uid):\(slot.id):\(key)")
                     }
-
                 }
-            }.frame(minWidth: 840, minHeight: 560)
+            }.frame(minWidth: 860, minHeight: 560)
             .background(Color(nsColor: .windowBackgroundColor))
             .background(WindowAppearanceBridge(appearance: store.appSettings.appearance.nsAppearance))
             .preferredColorScheme(store.appSettings.appearance.swiftUIColorScheme)
@@ -251,6 +325,7 @@ private struct StripEditor: View {
     let key: String
     let effects: Bool
     let graphHeight: CGFloat
+    let isBuiltInSpeaker: Bool
     private var store: SettingsManager { engine.settingsManager }
     private var mix: MixSnapshot { store.snapshot(for: uid) }
     private func edit(_ change: (inout MixSnapshot) -> Void) {
@@ -279,29 +354,47 @@ private struct StripEditor: View {
                 }
             }
         })
+        let autoHeadroom = Binding<Bool>(
+            get: { mix.isEQAutoHeadroomEnabled },
+            set: { enabled in edit { $0.eqAutoHeadroom = enabled } }
+        )
+        let speakerProtection = Binding<Bool>(
+            get: { mix.isSpeakerProtectionEnabled },
+            set: { enabled in edit { $0.speakerProtection = enabled } }
+        )
         let scope = MixEditorSession.Scope(uid: uid, profileID: id, appKey: key)
-        // Session-backed comparison & undo survive switching outputs, profiles, targets, or tabs.
-        ManualEQEditor(profile: manual, saved: key.isEmpty ? mix.manual : mix.appManual?[key],
-                       processor: effects ? nil : engine.strip(uid: uid, appKey: key.isEmpty ? nil : key)?.manual,
-                       graphHeight: graphHeight,
-                       bypassed: store.editorSession.bypassedBinding(for: scope),
-                       isActive: !effects,
-                       comparison: store.editorSession.comparisonBinding(for: scope))
-            .frame(height: effects ? 0 : nil).clipped()
-            .allowsHitTesting(!effects).accessibilityHidden(effects)
+        ManualEQEditor(
+            profile: manual,
+            saved: key.isEmpty ? mix.manual : mix.appManual?[key],
+            processor: effects ? nil : engine.strip(uid: uid, appKey: key.isEmpty ? nil : key)?.manual,
+            graphHeight: graphHeight,
+            bypassed: store.editorSession.bypassedBinding(for: scope),
+            isActive: !effects,
+            history: store.editorSession.eqHistoryBinding(for: scope),
+            autoHeadroom: autoHeadroom,
+            speakerProtection: speakerProtection,
+            showSpeakerProtection: key.isEmpty,
+            isBuiltInSpeaker: isBuiltInSpeaker
+        )
+        .frame(height: effects ? 0 : nil).clipped()
+        .allowsHitTesting(!effects).accessibilityHidden(effects)
         if effects {
-            PluginChainView(slots: Binding(get: {
-                (key.isEmpty ? mix.outputEffects : mix.appEffects?[key]) ?? []
-            }, set: { slots in
-                edit { snapshot in
-                    if key.isEmpty { snapshot.outputEffects = slots }
-                    else {
-                        var effects = snapshot.appEffects ?? [:]
-                        effects[key] = slots
-                        snapshot.appEffects = effects
+            PluginChainView(
+                slots: Binding(get: {
+                    (key.isEmpty ? mix.outputEffects : mix.appEffects?[key]) ?? []
+                }, set: { slots in
+                    edit { snapshot in
+                        if key.isEmpty { snapshot.outputEffects = slots }
+                        else {
+                            var effects = snapshot.appEffects ?? [:]
+                            effects[key] = slots
+                            snapshot.appEffects = effects
+                        }
                     }
-                }
-            }), history: store.editorSession.pluginHistoryBinding(for: scope)).padding(16)
+                }),
+                history: store.editorSession.pluginHistoryBinding(for: scope),
+                isActive: effects
+            ).padding(16)
         }
     }
 }
@@ -318,19 +411,19 @@ extension MixSnapshot {
     func processingStages(appKey: String, normalize: Bool, compensate: Bool) -> [String] {
         var stages: [String] = []
         if !appKey.isEmpty {
-            if normalize { stages.append(String(localized: "音量均一化")) }
+            if normalize { stages.append("音量均一化") }
             if let eq = curves[appKey], eq.isEnabled && eq.bandGains.contains(where: { $0 != 0 }) {
-                stages.append(String(localized: "10バンドEQ"))
+                stages.append("10バンドEQ")
             }
-            if compensate { stages.append(String(localized: "ラウドネス補正")) }
+            if compensate { stages.append("ラウドネス補正") }
             if appManual?[appKey] != nil && disabledManualApps?.contains(appKey) != true {
-                stages.append(String(localized: "パラメトリックEQ"))
+                stages.append("パラメトリックEQ")
             }
             stages += (appEffects?[appKey] ?? []).filter { !$0.bypassed }.map(\.name)
-            stages.append(String(localized: "出力全体"))
+            stages.append("出力全体")
         }
         if correction?.isEnabled == true { stages.append("AutoEQ") }
-        if manualEnabled && manual != nil { stages.append(String(localized: "出力EQ")) }
+        if manualEnabled && manual != nil { stages.append("パラメトリックEQ") }
         stages += (outputEffects ?? []).filter { !$0.bypassed }.map(\.name)
         return stages
     }
@@ -345,29 +438,46 @@ private struct ProcessingStatus: View {
     var body: some View {
         let store = engine.settingsManager
         let mix = store.snapshot(for: uid)
-        let stages = mix.processingStages(appKey: key, normalize: store.appSettings.loudnessEqualizationEnabled,
-                                          compensate: store.appSettings.loudnessCompensationEnabled)
-        HStack {
+        let stages = mix.processingStages(
+            appKey: key,
+            normalize: store.appSettings.loudnessEqualizationEnabled,
+            compensate: store.appSettings.loudnessCompensationEnabled
+        )
+        HStack(spacing: 10) {
             ProcessingToggle(bypass: Binding(get: { mix.bypass == true }, set: { bypass in
                 store.editMix(uid, id: slot.id) { $0.bypass = bypass }
                 engine.refreshMixGraph()
             })).toggleStyle(.switch).controlSize(.small)
-            Divider().frame(height: 14)
+
             if mix.bypass == true {
-                Text("全アプリと出力全体の音声処理がオフです").foregroundStyle(DesignTokens.Colors.warningText)
-            } else if stages.isEmpty {
-                HStack(spacing: 4) {
-                    Text("現在の処理順：").foregroundStyle(.secondary)
-                    Text("処理なし").foregroundStyle(.secondary)
+                Divider().frame(height: 14)
+                HStack(spacing: 5) {
+                    LucideIcon(name: .alertTriangle, size: 13)
+                    Text("すべてのエフェクトをバイパス中")
                 }
-            } else {
-                let path = stages.joined(separator: "  →  ")
-                HStack(spacing: 4) {
-                    Text("現在の処理順：").foregroundStyle(.secondary).fixedSize()
-                    Text(path).lineLimit(2).help(path)
+                .foregroundStyle(DesignTokens.Colors.warningText)
+            } else if !stages.isEmpty {
+                Divider().frame(height: 14)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(Array(stages.enumerated()), id: \.offset) { idx, stage in
+                            if idx > 0 {
+                                LucideIcon(name: .chevronRight, size: 10)
+                                    .foregroundStyle(.tertiary)
+                            }
+                            Text(LocalizedStringKey(stage))
+                                .font(.caption)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(Color.primary.opacity(0.07), in: Capsule())
+                        }
+                    }
                 }
             }
             Spacer()
-        }.font(.callout).padding(.horizontal, 16).padding(.vertical, 6)
+        }
+        .font(.callout)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
     }
 }

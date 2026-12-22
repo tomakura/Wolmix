@@ -492,8 +492,8 @@ enum DesignTokens {
     // MARK: - Links
 
     enum Links {
-        /// Financial support page (currently Ko-fi, URL is platform-agnostic in UI)
-        static let support = URL(string: "https://ko-fi.com/ronitsingh10")!
+        /// Financial support page (Ko-fi)
+        static let support = URL(string: "https://ko-fi.com/tomakura")!
 
         /// Project license on GitHub
     }

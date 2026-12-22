@@ -186,7 +186,7 @@ struct MixControlsTests {
                            onVolumeChange: { _ in }, onMuteChange: { _ in }, onDeviceSelected: { _ in })
                 }
             }.padding(12)
-            try await capture(rows, "meters", 510, 162)
+            try await capture(rows, "meters", 510, 220)
             let welcome = AudioRecordingPermission()
             welcome.status = .unknown
             try await capture(PermissionBannerView(permission: welcome).padding(), "permission", 510, 170)
@@ -194,8 +194,15 @@ struct MixControlsTests {
                 let popup = MenuBarPopupView(audioEngine: engine, deviceVolumeMonitor: monitor,
                     permission: displayPermission, accessibility: acc, mediaKeyStatus: status,
                     popupVisibility: visibility, hudController: hud, mediaKeyMonitor: keys, showDevices: devicesTab)
-                try await capture(popup, devicesTab ? "devices" : "popup", store.appSettings.popupSize.dimensions.width, devicesTab ? 412 : 446)
+                try await capture(popup, devicesTab ? "devices" : "popup", store.appSettings.popupSize.dimensions.width, devicesTab ? 430 : 490)
             }
+            // Capture EarTrumpet-style all-outputs list view
+            store.appSettings.popupShowAllOutputs = true
+            let allOutputsPopup = MenuBarPopupView(audioEngine: engine, deviceVolumeMonitor: monitor,
+                permission: displayPermission, accessibility: acc, mediaKeyStatus: status,
+                popupVisibility: visibility, hudController: hud, mediaKeyMonitor: keys)
+            try await capture(allOutputsPopup, "popup-all-outputs", store.appSettings.popupSize.dimensions.width, 520)
+            store.appSettings.popupShowAllOutputs = false
             let initialSize = store.appSettings.popupSize
             store.appSettings.popupSize = .compact
             let compact = MenuBarPopupView(audioEngine: engine, deviceVolumeMonitor: monitor,
@@ -223,10 +230,10 @@ struct MixControlsTests {
                 store.setFollowDefault(for: "com.apple.Safari")
                 store.setEQSettings(EQSettings(), for: "com.apple.QuickTimePlayerX")
             }
-            try await capture(GeneralTab(settings: store, onResetAll: {}), "settings", 720, 610)
+            try await capture(GeneralTab(settings: store, onResetAll: {}), "settings", 720, 660)
             try await capture(ShortcutsTab(settings: store, accessibility: acc, mediaKeyStatus: status,
                                      mediaKeyMonitor: keys, shortcutsRegistry: registry), "keys", 720, 560)
-            try await capture(AboutTab(), "about", 720, 560)
+            try await capture(AboutTab(settings: store), "about", 720, 620)
             try await capture(AudioTab(settings: store, audioEngine: engine, deviceVolumeMonitor: monitor), "audio", 720, 790)
             try await capture(MixEditor(engine: engine, effects: true), "fx", 940, 760)
             try await capture(MixEditor(engine: engine), "eq", 940, 760)

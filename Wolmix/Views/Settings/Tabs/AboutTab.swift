@@ -4,6 +4,8 @@ import SwiftUI
 
 @MainActor
 struct AboutTab: View {
+    var settings: SettingsManager? = nil
+
     private var versionShort: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
     }
@@ -39,22 +41,20 @@ struct AboutTab: View {
 
             Spacer()
 
-            UpdatesTab().padding(.bottom, 24)
+            UpdatesTab(settings: settings).padding(.bottom, 24)
             Divider().padding(.horizontal, 32).padding(.bottom, 16)
 
             HStack(spacing: 8) {
                 AboutLinkChip(
                     label: "Donate",
-                    icon: "heart.fill",
-                    hoverIcon: "heart.fill",
+                    icon: .heart,
                     hoverColor: .pink,
                     url: DesignTokens.Links.support,
                     isPrimary: false
                 )
                 AboutLinkChip(
                     label: "Wolmix · GitHub",
-                    icon: "star",
-                    hoverIcon: "star.fill",
+                    icon: .star,
                     hoverColor: .yellow,
                     url: URL(string: "https://github.com/tomakura/Wolmix")!
                 )
@@ -79,7 +79,7 @@ struct AboutTab: View {
             .buttonStyle(.plain)
 
             Text("·")
-            Text("© \(yearText) Ronit Singh")
+            Text("© \(yearText) tomakura")
         }
         .font(.system(size: 10))
         .foregroundStyle(.tertiary)

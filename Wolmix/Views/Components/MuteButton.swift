@@ -14,12 +14,19 @@ struct MuteButton: View {
         self.action = action
     }
 
+    private var unmutedLucide: LucideIconName {
+        switch VolumeBucket.bucket(for: Float(levelFraction)) {
+        case .zero: return .volume
+        case .low: return .volume1
+        case .mid, .high: return .volume2
+        }
+    }
+
     var body: some View {
         BaseMuteButton(
             isMuted: isMuted,
-            mutedIcon: "speaker.slash.fill",
-            unmutedIcon: VolumeBucket.bucket(for: Float(levelFraction)).symbolName,
-            layoutReferenceIcon: "speaker.wave.3.fill",
+            mutedIcon: .volumeX,
+            unmutedIcon: unmutedLucide,
             mutedHelp: "Unmute",
             unmutedHelp: "Mute",
             action: action
@@ -28,7 +35,7 @@ struct MuteButton: View {
 }
 
 /// A mute button for input devices (microphones)
-/// Shows mic when unmuted, mic.slash when muted
+/// Shows mic when unmuted, micOff when muted
 struct InputMuteButton: View {
     let isMuted: Bool
     let action: () -> Void
@@ -36,9 +43,8 @@ struct InputMuteButton: View {
     var body: some View {
         BaseMuteButton(
             isMuted: isMuted,
-            mutedIcon: "mic.slash.fill",
-            unmutedIcon: "mic.fill",
-            layoutReferenceIcon: nil,
+            mutedIcon: .micOff,
+            unmutedIcon: .mic,
             mutedHelp: "Unmute microphone",
             unmutedHelp: "Mute microphone",
             action: action
@@ -48,12 +54,11 @@ struct InputMuteButton: View {
 
 // MARK: - Base Implementation
 
-/// Shared mute button implementation with configurable icons
+/// Shared mute button implementation with configurable Lucide icons
 private struct BaseMuteButton: View {
     let isMuted: Bool
-    let mutedIcon: String
-    let unmutedIcon: String
-    let layoutReferenceIcon: String?
+    let mutedIcon: LucideIconName
+    let unmutedIcon: LucideIconName
     let mutedHelp: LocalizedStringKey
     let unmutedHelp: LocalizedStringKey
     let action: () -> Void
@@ -63,23 +68,14 @@ private struct BaseMuteButton: View {
 
     var body: some View {
         Button(action: action) {
-            ZStack {
-                if let layoutReferenceIcon {
-                    // Keeps the button width stable across wave-bucket changes.
-                    Image(systemName: layoutReferenceIcon)
-                        .opacity(0)
-                }
-                Image(systemName: isMuted ? mutedIcon : unmutedIcon)
-            }
-            .font(.system(size: 14))
-            .symbolRenderingMode(.hierarchical)
-            .foregroundStyle(buttonColor)
-            .scaleEffect(isPulsing ? 1.1 : 1.0)
-            .frame(
-                minWidth: DesignTokens.Dimensions.minTouchTarget,
-                minHeight: DesignTokens.Dimensions.minTouchTarget
-            )
-            .contentShape(Rectangle())
+            LucideIcon(name: isMuted ? mutedIcon : unmutedIcon, size: 15)
+                .foregroundStyle(buttonColor)
+                .scaleEffect(isPulsing ? 1.1 : 1.0)
+                .frame(
+                    minWidth: DesignTokens.Dimensions.minTouchTarget,
+                    minHeight: DesignTokens.Dimensions.minTouchTarget
+                )
+                .contentShape(Rectangle())
         }
         .buttonStyle(MuteButtonPressStyle())
         .onHover { hovering in

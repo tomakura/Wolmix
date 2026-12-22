@@ -13,6 +13,7 @@ struct AppAudioState {
     var muted: Bool
     var persistenceIdentifier: String
     var boost: BoostLevel = .x1
+    var gainMultiplier: Float = 1.0
     var deviceSelectionMode: DeviceSelectionMode = .single
     var selectedDeviceUIDs: Set<String> = []  // Used in multi mode
 }
@@ -32,6 +33,7 @@ final class VolumeState {
         ensureState(for: pid, identifier: identifier)
         states[pid]?.volume = settingsManager?.getVolume(for: identifier) ?? settingsManager?.appSettings.defaultNewAppVolume ?? 1
         states[pid]?.boost = settingsManager?.getBoost(for: identifier) ?? .x1
+        states[pid]?.gainMultiplier = settingsManager?.getGainMultiplier(for: identifier) ?? 1.0
         states[pid]?.muted = settingsManager?.getMute(for: identifier) ?? false
     }
 
@@ -74,6 +76,7 @@ final class VolumeState {
     func setBoost(for pid: pid_t, to boost: BoostLevel, identifier: String? = nil) {
         if var state = states[pid] {
             state.boost = boost
+            state.gainMultiplier = boost.rawValue
             if let identifier = identifier {
                 state.persistenceIdentifier = identifier
             }
@@ -83,13 +86,39 @@ final class VolumeState {
             let defaultVolume = settingsManager?.appSettings.defaultNewAppVolume ?? 1.0
             var newState = AppAudioState(volume: defaultVolume, muted: false, persistenceIdentifier: identifier)
             newState.boost = boost
+            newState.gainMultiplier = boost.rawValue
             states[pid] = newState
             settingsManager?.setBoost(for: identifier, to: boost)
         }
     }
 
+    func getGainMultiplier(for pid: pid_t) -> Float {
+        states[pid]?.gainMultiplier ?? 1.0
+    }
+
+    func setGainMultiplier(for pid: pid_t, to multiplier: Float, identifier: String? = nil) {
+        let clamped = multiplier.isFinite ? max(1.0, min(4.0, multiplier)) : 1.0
+        if var state = states[pid] {
+            state.gainMultiplier = clamped
+            state.boost = BoostLevel(rawValue: clamped) ?? state.boost
+            if let identifier = identifier {
+                state.persistenceIdentifier = identifier
+            }
+            states[pid] = state
+            settingsManager?.setGainMultiplier(for: state.persistenceIdentifier, to: clamped)
+        } else if let identifier = identifier {
+            let defaultVolume = settingsManager?.appSettings.defaultNewAppVolume ?? 1.0
+            var newState = AppAudioState(volume: defaultVolume, muted: false, persistenceIdentifier: identifier)
+            newState.gainMultiplier = clamped
+            states[pid] = newState
+            settingsManager?.setGainMultiplier(for: identifier, to: clamped)
+        }
+    }
+
     func loadSavedBoost(for pid: pid_t, identifier: String) -> BoostLevel? {
         ensureState(for: pid, identifier: identifier)
+        let mult = settingsManager?.getGainMultiplier(for: identifier) ?? 1.0
+        states[pid]?.gainMultiplier = mult
         if let saved = settingsManager?.getBoost(for: identifier) {
             states[pid]?.boost = saved
             return saved
