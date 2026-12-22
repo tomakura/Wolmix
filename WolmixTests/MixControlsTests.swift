@@ -146,8 +146,8 @@ struct MixControlsTests {
         let registry = ShortcutsRegistry(settings: store, popupController: MenuBarPopupController(), resolver: TargetAppResolver(ownBundleID: "jp.tomakura.Wolmix"), audioEngine: engine, hud: hud)
         let monitor = try #require(engine.deviceVolumeMonitor as? DeviceVolumeMonitor)
         monitor.refreshDefaultDevice()
-        func capture<V: View>(_ view: V, _ name: String, _ w: CGFloat, _ h: CGFloat, light: Bool = false) async throws {
-            let content = view.environment(\.locale, Locale(identifier: "ja"))
+        func capture<V: View>(_ view: V, _ name: String, _ w: CGFloat, _ h: CGFloat, light: Bool = false, language: String = "ja") async throws {
+            let content = view.environment(\.locale, Locale(identifier: language))
                 .environment(\.colorScheme, light ? .light : .dark)
                 .frame(width: w, height: h, alignment: .top)
                 .background(Color(white: 0.13))
@@ -194,7 +194,33 @@ struct MixControlsTests {
                 let popup = MenuBarPopupView(audioEngine: engine, deviceVolumeMonitor: monitor,
                     permission: displayPermission, accessibility: acc, mediaKeyStatus: status,
                     popupVisibility: visibility, hudController: hud, mediaKeyMonitor: keys, showDevices: devicesTab)
-                try await capture(popup, devicesTab ? "devices" : "popup", store.appSettings.popupSize.dimensions.width, 412)
+                try await capture(popup, devicesTab ? "devices" : "popup", store.appSettings.popupSize.dimensions.width, devicesTab ? 412 : 446)
+            }
+            let initialSize = store.appSettings.popupSize
+            store.appSettings.popupSize = .compact
+            let compact = MenuBarPopupView(audioEngine: engine, deviceVolumeMonitor: monitor,
+                permission: displayPermission, accessibility: acc, mediaKeyStatus: status,
+                popupVisibility: visibility, hudController: hud, mediaKeyMonitor: keys)
+            try await capture(compact, "compact", 470, 446, language: "en")
+            store.appSettings.popupSize = initialSize
+            // Capture warning/active states: Mix Mute ON, EQ active dot, disconnected fixed output, mismatch warning
+            if let activeProfile = store.mixBook.active(device.uid) {
+                store.rememberDeviceName("USB DAC", for: "offline-usb-dac")
+                store.setDeviceRouting(for: "com.apple.Music", deviceUID: "offline-usb-dac")
+                if let other = outputs.first(where: { $0.uid != device.uid }) {
+                    store.setDeviceRouting(for: "com.apple.Safari", deviceUID: other.uid)
+                }
+                store.setEQSettings(EQSettings(bandGains: [3, 0, 0, 0, 0, 0, 0, 0, 0, 0], isEnabled: true), for: "com.apple.QuickTimePlayerX")
+                store.editMix(device.uid, id: activeProfile.id) { $0.outputMuted = true }
+                let statesPopup = MenuBarPopupView(audioEngine: engine, deviceVolumeMonitor: monitor,
+                    permission: displayPermission, accessibility: acc, mediaKeyStatus: status,
+                    popupVisibility: visibility, hudController: hud, mediaKeyMonitor: keys)
+                try await capture(statesPopup, "states", store.appSettings.popupSize.dimensions.width, 520)
+                // Restore clean state before remaining captures
+                store.editMix(device.uid, id: activeProfile.id) { $0.outputMuted = false }
+                store.setFollowDefault(for: "com.apple.Music")
+                store.setFollowDefault(for: "com.apple.Safari")
+                store.setEQSettings(EQSettings(), for: "com.apple.QuickTimePlayerX")
             }
             try await capture(GeneralTab(settings: store, onResetAll: {}), "settings", 720, 610)
             try await capture(ShortcutsTab(settings: store, accessibility: acc, mediaKeyStatus: status,

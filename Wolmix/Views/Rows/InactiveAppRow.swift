@@ -13,6 +13,7 @@ struct InactiveAppRow: View {
     let volume: Float  // Linear gain 0-1 (boost applied separately)
     let devices: [AudioDevice]
     let deviceIconOverrides: [String: String]
+    let knownDeviceNames: [String: String]
     let selectedDeviceUID: String?
     let selectedDeviceUIDs: Set<String>
     let isFollowingDefault: Bool
@@ -35,6 +36,7 @@ struct InactiveAppRow: View {
     let onDeleteUserPreset: (UUID) -> Void
     let onRenameUserPreset: (UUID, String) -> Void
     let isEQExpanded: Bool
+    let isParametricEQActive: Bool
     let onEQToggle: () -> Void
     let onOpenParametricEQ: () -> Void
     let isFocused: Bool
@@ -47,6 +49,7 @@ struct InactiveAppRow: View {
         volume: Float,
         devices: [AudioDevice],
         deviceIconOverrides: [String: String] = [:],
+        knownDeviceNames: [String: String] = [:],
         selectedDeviceUID: String?,
         selectedDeviceUIDs: Set<String> = [],
         isFollowingDefault: Bool = true,
@@ -69,6 +72,7 @@ struct InactiveAppRow: View {
         onDeleteUserPreset: @escaping (UUID) -> Void = { _ in },
         onRenameUserPreset: @escaping (UUID, String) -> Void = { _, _ in },
         isEQExpanded: Bool = false,
+        isParametricEQActive: Bool = false,
         onEQToggle: @escaping () -> Void = {},
         onOpenParametricEQ: @escaping () -> Void = {},
         isFocused: Bool = false
@@ -78,6 +82,7 @@ struct InactiveAppRow: View {
         self.volume = volume
         self.devices = devices
         self.deviceIconOverrides = deviceIconOverrides
+        self.knownDeviceNames = knownDeviceNames
         self.selectedDeviceUID = selectedDeviceUID
         self.selectedDeviceUIDs = selectedDeviceUIDs
         self.isFollowingDefault = isFollowingDefault
@@ -100,6 +105,7 @@ struct InactiveAppRow: View {
         self.onDeleteUserPreset = onDeleteUserPreset
         self.onRenameUserPreset = onRenameUserPreset
         self.isEQExpanded = isEQExpanded
+        self.isParametricEQActive = isParametricEQActive
         self.onEQToggle = onEQToggle
         self.onOpenParametricEQ = onOpenParametricEQ
         self.isFocused = isFocused
@@ -124,6 +130,7 @@ struct InactiveAppRow: View {
                     isMuted: isMuted,
                     devices: devices,
                     deviceIconOverrides: deviceIconOverrides,
+                    knownDeviceNames: knownDeviceNames,
                     selectedDeviceUID: selectedDeviceUID ?? "",
                     selectedDeviceUIDs: selectedDeviceUIDs,
                     isFollowingDefault: isFollowingDefault,
@@ -131,6 +138,8 @@ struct InactiveAppRow: View {
                     deviceSelectionMode: deviceSelectionMode,
                     boost: boost,
                     isEQExpanded: isEQExpanded,
+                    is10BandEQActive: localEQSettings.isEnabled && localEQSettings.bandGains.contains(where: { $0 != 0 }),
+                    isParametricEQActive: isParametricEQActive,
                     onVolumeChange: onVolumeChange,
                     onMuteChange: onMuteChange,
                     onBoostChange: onBoostChange,

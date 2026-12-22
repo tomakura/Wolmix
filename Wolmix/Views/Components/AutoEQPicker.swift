@@ -65,19 +65,29 @@ struct AutoEQPicker: View {
                 isExpanded.toggle()
             }
         } label: {
-            Image(systemName: "wand.and.sparkles")
-                .font(.system(size: 16))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(iconColor)
-                .frame(
-                    minWidth: DesignTokens.Dimensions.minTouchTarget,
-                    minHeight: DesignTokens.Dimensions.minTouchTarget
-                )
-                .contentShape(Rectangle())
+            HStack(spacing: 3) {
+                if isCorrectionEnabled && (selection != nil || profileName != nil) {
+                    Circle()
+                        .fill(DesignTokens.Colors.accentPrimary)
+                        .frame(width: 5, height: 5)
+                }
+                Text("AutoEQ")
+                    .font(.system(size: 11, weight: .medium))
+            }
+            .foregroundStyle(iconColor)
+            .padding(.horizontal, 6)
+            .frame(minHeight: DesignTokens.Dimensions.minTouchTarget)
+            .background(
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(isExpanded || isButtonHovered ? Color.primary.opacity(0.08) : Color.primary.opacity(0.04))
+            )
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { isButtonHovered = $0 }
-        .help(isExpanded ? "Close AutoEQ" : "AutoEQ correction")
+        .accessibilityLabel("AutoEQ補正")
+        .accessibilityValue(isCorrectionEnabled ? "有効" : "オフ")
+        .help(isExpanded ? "AutoEQを閉じる" : "ヘッドホン補正（AutoEQ）を設定")
         .animation(DesignTokens.Animation.hover, value: isButtonHovered)
     }
 

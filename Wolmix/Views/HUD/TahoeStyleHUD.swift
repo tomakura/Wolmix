@@ -72,6 +72,16 @@ struct TahoeStyleHUD: View {
         )
     }
 
+    private var scrollBinding: Binding<Double> {
+        Binding(
+            get: { Double(max(0, min(1, sliderFraction))) },
+            set: { newValue in
+                dragValue = nil
+                onSliderChange?(Float(newValue))
+            }
+        )
+    }
+
     // MARK: - Body
 
     var body: some View {
@@ -96,9 +106,11 @@ struct TahoeStyleHUD: View {
                     value: sliderBinding,
                     in: 0...1,
                     showUnityMarker: false
-                )
+                ) { editing in
+                    if !editing { dragValue = nil }
+                }
                 .opacity(displayMute ? 0.5 : 1.0)
-                .scrollWheelStep(sliderBinding, in: 0.0...1.0)
+                .scrollWheelStep(scrollBinding, in: 0.0...1.0)
 
                 Text(percentageText)
                     .font(.system(size: 11, weight: .semibold).monospacedDigit())

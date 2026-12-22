@@ -10,6 +10,7 @@ struct AppRowControls: View {
     let isMuted: Bool
     let devices: [AudioDevice]
     var deviceIconOverrides: [String: String] = [:]
+    var knownDeviceNames: [String: String] = [:]
     let selectedDeviceUID: String
     let selectedDeviceUIDs: Set<String>
     let isFollowingDefault: Bool
@@ -17,6 +18,8 @@ struct AppRowControls: View {
     let deviceSelectionMode: DeviceSelectionMode
     let boost: BoostLevel
     let isEQExpanded: Bool
+    var is10BandEQActive: Bool = false
+    var isParametricEQActive: Bool = false
     let onVolumeChange: (Float) -> Void
     let onMuteChange: (Bool) -> Void
     let onBoostChange: (BoostLevel) -> Void
@@ -42,11 +45,57 @@ struct AppRowControls: View {
                 dragOverrideValue = newValue
                 let gain = VolumeMapping.sliderToGain(newValue)
                 onVolumeChange(gain)
-                if isMuted {
+                if isMuted && !DeviceRow.displaysZero(newValue) {
                     onMuteChange(false)
                 }
             }
         )
+    }
+
+    /// Direct binding for scroll-wheel input: never sets `dragOverrideValue`,
+    /// which is cleared only on pointer drag end.
+    var scrollBinding: Binding<Double> {
+        Binding(
+            get: { VolumeMapping.gainToSlider(volume) },
+            set: { newValue in
+                dragOverrideValue = nil
+                let gain = VolumeMapping.sliderToGain(newValue)
+                onVolumeChange(gain)
+                if isMuted && !DeviceRow.displaysZero(newValue) {
+                    onMuteChange(false)
+                }
+            }
+        )
+    }
+
+    /// Direct binding for numeric percentage input: clears any stale drag snapshot
+    /// and unmutes consistently when the user enters a positive level.
+    var percentageBinding: Binding<Int> {
+        Binding(
+            get: { displayedPercentage },
+            set: { newPercentage in
+                dragOverrideValue = nil
+                let sliderPos = Double(newPercentage) / 100.0
+                let gain = VolumeMapping.sliderToGain(sliderPos)
+                onVolumeChange(gain)
+                if isMuted && newPercentage > 0 {
+                    onMuteChange(false)
+                }
+            }
+        )
+    }
+
+    private var isEQActive: Bool {
+        is10BandEQActive || isParametricEQActive
+    }
+
+    private var isDisconnectedFixed: Bool {
+        switch deviceSelectionMode {
+        case .single:
+            return !isFollowingDefault && !selectedDeviceUID.isEmpty && !devices.contains { $0.uid == selectedDeviceUID }
+        case .multi:
+            return selectedDeviceUIDs.isEmpty || selectedDeviceUIDs.contains { uid in !devices.contains { $0.uid == uid } }
+        }
     }
 
     /// The displayed percentage value, matching EditablePercentage's formula.
@@ -88,21 +137,14 @@ struct AppRowControls: View {
                 }
                 .accessibilityLabel("\(appName)の音量")
                 .opacity(isMuted ? 0.5 : 1.0)
-                .scrollWheelStep(sliderBinding, in: 0.0...1.0)
+                .scrollWheelStep(scrollBinding, in: 0.0...1.0)
                 StereoMeter(source: isMuted || displayedPercentage == 0 ? nil : meter)
             }
             .frame(width: DesignTokens.Dimensions.sliderWidth)
 
             // Editable volume percentage (shows slider position, not raw gain)
             EditablePercentage(
-                percentage: Binding(
-                    get: { displayedPercentage },
-                    set: { newPercentage in
-                        let sliderPos = Double(newPercentage) / 100.0
-                        let gain = VolumeMapping.sliderToGain(sliderPos)
-                        onVolumeChange(gain)
-                    }
-                ),
+                percentage: percentageBinding,
                 range: 0...100,
                 isRowFocused: isRowFocused
             )
@@ -118,47 +160,82 @@ struct AppRowControls: View {
                 }
                 .pickerStyle(.inline)
             } label: {
-                menuLabel("\(Int(boost.rawValue))×", highlighted: boost.isBoosted)
+                menuLabel("\(Int(boost.rawValue))×", highlighted: boost.isBoosted, width: 34)
             }
             .accessibilityLabel("\(appName)の音量ブースト")
             .accessibilityValue("\(Int(boost.rawValue))倍")
             .help("音量ブーストを選択（1〜4倍）")
 
             Menu {
-                Button(isEQExpanded ? "グラフィックEQを閉じる" : "グラフィックEQ（10バンド）", action: onEQToggle)
-                Button("パラメトリックEQを開く…", action: onOpenParametricEQ)
+                Button(action: onEQToggle) {
+                    if is10BandEQActive {
+                        Label(isEQExpanded ? "グラフィックEQを閉じる" : "グラフィックEQ（10バンド・有効）",
+                              systemImage: "checkmark")
+                    } else {
+                        Text(isEQExpanded ? "グラフィックEQを閉じる" : "グラフィックEQ（10バンド）")
+                    }
+                }
+                Button(action: onOpenParametricEQ) {
+                    if isParametricEQActive {
+                        Label("パラメトリックEQを開く…（有効）", systemImage: "checkmark")
+                    } else {
+                        Text("パラメトリックEQを開く…")
+                    }
+                }
             } label: {
-                menuLabel("EQ", highlighted: isEQExpanded)
+                menuLabel("EQ", highlighted: isEQExpanded || isEQActive, showDot: isEQActive, width: 42)
             }
             .accessibilityLabel("\(appName)のイコライザー")
-            .help("グラフィックEQ・パラメトリックEQ")
+            .accessibilityValue(isEQActive ? "有効" : "オフ")
+            .help(isEQActive ? "イコライザー（有効）— グラフィックEQ・パラメトリックEQ" : "グラフィックEQ・パラメトリックEQ")
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
         .buttonStyle(.plain)
     }
 
-    private func menuLabel(_ title: String, highlighted: Bool) -> some View {
-        HStack(spacing: 2) {
+    private func menuLabel(_ title: String, highlighted: Bool, showDot: Bool = false, width: CGFloat = 34) -> some View {
+        HStack(spacing: 3) {
+            if showDot {
+                Circle()
+                    .fill(DesignTokens.Colors.accentPrimary)
+                    .frame(width: 5, height: 5)
+            }
             Text(title).font(.system(size: 11, weight: .medium))
             Image(systemName: "chevron.down").font(.system(size: 8))
         }
         .foregroundStyle(highlighted ? DesignTokens.Colors.accentPrimary : DesignTokens.Colors.textPrimary)
-        .frame(minWidth: 30, minHeight: 22)
+        .frame(width: width, height: 22, alignment: .trailing)
         .contentShape(Rectangle())
-        .fixedSize()
     }
 
     var outputName: String {
         switch deviceSelectionMode {
         case .single:
-            let uid = isFollowingDefault ? defaultDeviceUID : selectedDeviceUID
-            return devices.first { $0.uid == uid }?.name ?? String(localized: "未接続")
+            if isFollowingDefault {
+                return devices.first { $0.uid == defaultDeviceUID }?.name ?? String(localized: "未接続")
+            }
+            if let connected = devices.first(where: { $0.uid == selectedDeviceUID }) {
+                return connected.name
+            }
+            if let remembered = knownDeviceNames[selectedDeviceUID] {
+                return String(localized: "\(remembered)（未接続）")
+            }
+            return String(localized: "未接続")
         case .multi:
             guard !selectedDeviceUIDs.isEmpty else { return String(localized: "未選択（消音）") }
             var names = devices.filter { selectedDeviceUIDs.contains($0.uid) }.map(\.name)
-            let missing = selectedDeviceUIDs.count - names.count
-            if missing > 0 { names.append(String(localized: "未接続 \(missing)台")) }
+            let connectedUIDs = Set(devices.map(\.uid))
+            let missingUIDs = selectedDeviceUIDs.subtracting(connectedUIDs).sorted()
+            var unnamedMissing = 0
+            for uid in missingUIDs {
+                if let remembered = knownDeviceNames[uid] {
+                    names.append(String(localized: "\(remembered)（未接続）"))
+                } else {
+                    unnamedMissing += 1
+                }
+            }
+            if unnamedMissing > 0 { names.append(String(localized: "未接続 \(unnamedMissing)台")) }
             return names.joined(separator: Locale.current.language.languageCode == "ja" ? "、" : ", ")
         }
     }
@@ -167,6 +244,7 @@ struct AppRowControls: View {
         let name = outputName
         let follows = deviceSelectionMode == .single && isFollowingDefault
         let detail = follows ? String(localized: "システム既定（\(name)）") : name
+        let connectedUIDs = Set(devices.map(\.uid))
         return Menu {
             Picker("出力モード", selection: Binding(get: { deviceSelectionMode }, set: onDeviceModeChange)) {
                 Text("単一出力").tag(DeviceSelectionMode.single)
@@ -179,6 +257,12 @@ struct AppRowControls: View {
                 Toggle("システム既定（\(systemName)）", isOn: Binding(
                     get: { follows }, set: { _ in onSelectFollowDefault() }
                 ))
+                if !follows && !selectedDeviceUID.isEmpty && !connectedUIDs.contains(selectedDeviceUID) {
+                    let missingLabel = knownDeviceNames[selectedDeviceUID].map { String(localized: "\($0)（未接続）") }
+                        ?? String(localized: "未接続の機器")
+                    Toggle(missingLabel, isOn: .constant(true))
+                        .disabled(true)
+                }
             }
             ForEach(devices, id: \.uid) { device in
                 Toggle(isOn: selection(for: device.uid)) {
@@ -197,14 +281,22 @@ struct AppRowControls: View {
                     }
                 }
             }
+            if deviceSelectionMode == .multi {
+                let missingUIDs = selectedDeviceUIDs.subtracting(connectedUIDs).sorted()
+                ForEach(missingUIDs, id: \.self) { uid in
+                    let missingLabel = knownDeviceNames[uid].map { String(localized: "\($0)（未接続）") }
+                        ?? String(localized: "未接続の機器")
+                    Toggle(missingLabel, isOn: selection(for: uid))
+                }
+            }
         } label: {
-            HStack(spacing: 2) {
-                Text("出力").fixedSize()
+            HStack(spacing: 3) {
+                Image(systemName: "arrow.turn.down.right").font(.system(size: 8.5, weight: .medium))
                 Text(name).lineLimit(1).truncationMode(.middle)
                 Image(systemName: "chevron.down").font(.system(size: 8))
             }
-            .font(.system(size: 10))
-            .foregroundStyle(DesignTokens.Colors.accentPrimary)
+            .font(.system(size: 11))
+            .foregroundStyle(isDisconnectedFixed ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
             .contentShape(Rectangle())
         }
         .accessibilityLabel("\(appName)の出力先")

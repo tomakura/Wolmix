@@ -33,9 +33,50 @@ struct AppRowControlsTests {
         #expect(result == ["offline"])
     }
 
+    @Test("スクロールと数値入力は外部変更を覆い隠さず、正の値で消音を解除する")
+    func scrollAndNumericInputSemantics() {
+        var gains: [Float] = []
+        var mutes: [Bool] = []
+        let row = controls(
+            volume: VolumeMapping.sliderToGain(0.4),
+            muted: true,
+            onVolumeChange: { gains.append($0) },
+            onMuteChange: { mutes.append($0) }
+        )
+        #expect(abs(row.scrollBinding.wrappedValue - 0.4) < 1e-6)
+        row.scrollBinding.wrappedValue = 0.0
+        #expect(gains.last == 0)
+        #expect(mutes.isEmpty)
+
+        row.scrollBinding.wrappedValue = 0.5
+        #expect(abs((gains.last ?? 0) - VolumeMapping.sliderToGain(0.5)) < 1e-6)
+        #expect(mutes == [false])
+
+        mutes.removeAll()
+        row.percentageBinding.wrappedValue = 0
+        #expect(gains.last == 0)
+        #expect(mutes.isEmpty)
+
+        row.percentageBinding.wrappedValue = 60
+        #expect(abs((gains.last ?? 0) - VolumeMapping.sliderToGain(0.6)) < 1e-6)
+        #expect(mutes == [false])
+    }
+
+    @Test("未接続の固定出力は記憶した機器名を表示する")
+    func disconnectedFixedOutputShowsRememberedName() {
+        let single = controls(follows: false, selectedUID: "offline-dac", knownNames: ["offline-dac": "USB DAC"])
+        #expect(single.outputName == String(localized: "USB DAC（未接続）"))
+        let multi = controls(mode: .multi, selected: ["a", "offline-dac"], knownNames: ["offline-dac": "USB DAC"])
+        #expect(multi.outputName.contains("内蔵"))
+        #expect(multi.outputName.contains(String(localized: "USB DAC（未接続）")))
+    }
+
     private func controls(
         volume: Float = 0, muted: Bool = false, follows: Bool = true,
+        selectedUID: String = "b",
         mode: DeviceSelectionMode = .single, selected: Set<String> = [],
+        knownNames: [String: String] = [:],
+        onVolumeChange: @escaping (Float) -> Void = { _ in Issue.record("音量の変更を検出") },
         onMuteChange: @escaping (Bool) -> Void = { _ in },
         onDevicesSelected: @escaping (Set<String>) -> Void = { _ in }
     ) -> AppRowControls {
@@ -45,9 +86,10 @@ struct AppRowControlsTests {
                 AudioDevice(id: 1, uid: "a", name: "内蔵", icon: nil, supportsAutoEQ: false),
                 AudioDevice(id: 2, uid: "b", name: "外部", icon: nil, supportsAutoEQ: false)
             ],
-            selectedDeviceUID: "b", selectedDeviceUIDs: selected, isFollowingDefault: follows,
+            knownDeviceNames: knownNames,
+            selectedDeviceUID: selectedUID, selectedDeviceUIDs: selected, isFollowingDefault: follows,
             defaultDeviceUID: "a", deviceSelectionMode: mode, boost: .x1, isEQExpanded: false,
-            onVolumeChange: { _ in Issue.record("音量の変更を検出") },
+            onVolumeChange: onVolumeChange,
             onMuteChange: onMuteChange, onBoostChange: { _ in }, onDeviceSelected: { _ in },
             onDevicesSelected: onDevicesSelected, onDeviceModeChange: { _ in },
             onSelectFollowDefault: {}, onEQToggle: {}, onOpenParametricEQ: {}

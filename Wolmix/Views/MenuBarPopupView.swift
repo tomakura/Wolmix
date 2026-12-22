@@ -283,20 +283,22 @@ struct MenuBarPopupView: View {
 
     /// Edit priority button — pencil ↔ checkmark, styled to match settingsButton
     private var editPriorityButton: some View {
-        Button(isEditingDevicePriority ? "Done reordering" : (showDevices ? "Reorder devices" : "アプリを編集"),
-               systemImage: isEditingDevicePriority ? "checkmark" : "pencil") {
+        Button {
             toggleDevicePriorityEdit()
+        } label: {
+            Label(
+                isEditingDevicePriority
+                    ? LocalizedStringKey("完了")
+                    : (showDevices ? LocalizedStringKey("並べ替え") : LocalizedStringKey("アプリを編集")),
+                systemImage: isEditingDevicePriority ? "checkmark" : (showDevices ? "arrow.up.arrow.down" : "slider.horizontal.3")
+            )
+            .font(.system(size: 11, weight: isEditingDevicePriority ? .semibold : .medium))
+            .foregroundStyle(isEditingDevicePriority ? DesignTokens.Colors.accentPrimary : DesignTokens.Colors.interactiveDefault)
+            .padding(.horizontal, 6)
+            .frame(minHeight: DesignTokens.Dimensions.minTouchTarget)
+            .contentShape(Rectangle())
         }
-        .labelStyle(.iconOnly)
         .buttonStyle(.plain)
-        .font(.system(size: 12, weight: isEditingDevicePriority ? .bold : .regular))
-        .symbolRenderingMode(.hierarchical)
-        .foregroundStyle(DesignTokens.Colors.interactiveDefault)
-        .frame(
-            minWidth: DesignTokens.Dimensions.minTouchTarget,
-            minHeight: DesignTokens.Dimensions.minTouchTarget
-        )
-        .contentShape(Rectangle())
         .animation(.spring(response: 0.3, dampingFraction: 0.75), value: isEditingDevicePriority)
         .help(isEditingDevicePriority ? "Done reordering" : (showDevices ? "Reorder devices" : "アプリを編集"))
     }
@@ -759,41 +761,68 @@ struct MenuBarPopupView: View {
     /// Row for an active app (currently producing audio)
     @ViewBuilder
     private func activeAppRow(app: AudioApp, displayableApp: DisplayableApp, userPresets: [UserEQPreset], scrollProxy: ScrollViewProxy) -> some View {
-        if let deviceUID = audioEngine.getDeviceUID(for: app) {
+        if let deviceUID = audioEngine.configuredDeviceUID(for: app) {
             let book = audioEngine.settingsManager.mixBook
             let editing = book.current
             let profile = editing.flatMap { book.selected[$0] }
             let live = audioEngine.liveOutputUIDs(for: app)
             let routed = live.contains(editing ?? "")
+            let isWaiting = audioEngine.isSilencedWaitingForOutput(for: app)
+            let missingUIDs = audioEngine.missingFixedOutputUIDs(for: app.persistenceIdentifier)
             let canEdit = {
                 let current = audioEngine.settingsManager.mixBook
                 return editing == current.current && editing.flatMap { current.selected[$0] } == profile
             }
-            if !routed {
-                HStack {
-                    Text(app.name).lineLimit(1)
+            if isWaiting {
+                let missingName = missingUIDs.first.flatMap { audioEngine.displayName(forDeviceUID: $0) }
+                    ?? String(localized: "指定した出力")
+                HStack(spacing: 6) {
+                    Label("\(missingName)（未接続・無音で待機中）", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .lineLimit(1)
+                    Spacer()
+                    Button("既定出力で再生") {
+                        if audioEngine.getDeviceSelectionMode(for: app) == .multi {
+                            audioEngine.setDeviceSelectionMode(for: app, to: .single)
+                        }
+                        audioEngine.setDevice(for: app, deviceUID: nil)
+                    }
+                    .controlSize(.mini)
+                }
+                .font(.caption)
+                .padding(.top, 4)
+            } else if !routed {
+                HStack(spacing: 6) {
                     if let first = live.first {
-                        Text("この設定は現在の出力に反映されません")
+                        let destName = audioEngine.displayName(forDeviceUID: first) ?? first
+                        Text("\(app.name)：この設定は現在の出力に反映されません")
+                            .lineLimit(1)
                         Spacer()
                         Button {
                             audioEngine.activateMix(first)
                         } label: {
-                            Label(audioEngine.outputDevices.first { $0.uid == first }?.name ?? first,
-                                  systemImage: "pencil").lineLimit(1)
-                        }.help("送信先の設定を編集")
+                            Text("\(destName)を編集").lineLimit(1)
+                        }
+                        .controlSize(.mini)
+                        .help("送信先の設定を編集")
                     } else {
-                        Text("出力待ち")
+                        Text("\(app.name)：出力待ち")
+                            .lineLimit(1)
                     }
-                }.font(.caption).foregroundStyle(.secondary)
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.top, 4)
             }
             AppRow(
                 app: app,
                 volume: audioEngine.getVolume(for: app),
                 devices: sortedDevices,
                 deviceIconOverrides: audioEngine.settingsManager.deviceIconOverrides,
+                knownDeviceNames: audioEngine.settingsManager.settings.knownDeviceNames,
                 selectedDeviceUID: deviceUID,
                 selectedDeviceUIDs: audioEngine.getSelectedDeviceUIDs(for: app),
-                isFollowingDefault: audioEngine.isFollowingDefault(for: app),
+                isFollowingDefault: audioEngine.isConfiguredFollowingDefault(for: app),
                 defaultDeviceUID: deviceVolumeMonitor.defaultDeviceUID,
                 deviceSelectionMode: audioEngine.getDeviceSelectionMode(for: app),
                 isMuted: audioEngine.getMute(for: app),
@@ -851,6 +880,7 @@ struct MenuBarPopupView: View {
                     audioEngine.settingsManager.updateUserPreset(id: id, name: newName)
                 },
                 isEQExpanded: expandedRowID == displayableApp.id,
+                isParametricEQActive: audioEngine.isParametricEQActive(for: app.persistenceIdentifier),
                 onEQToggle: {
                     toggleEQ(for: displayableApp.id, scrollProxy: scrollProxy)
                 },
@@ -868,9 +898,63 @@ struct MenuBarPopupView: View {
         let book = audioEngine.settingsManager.mixBook
         let uid = book.current
         let id = uid.flatMap { book.selected[$0] }
+        let selectedUID = audioEngine.getDeviceRoutingForInactive(identifier: identifier)
+        let selectedUIDs = audioEngine.getSelectedDeviceUIDsForInactive(identifier: identifier)
+        let followsDefault = audioEngine.isFollowingDefaultForInactive(identifier: identifier)
+        let mode = audioEngine.getDeviceSelectionModeForInactive(identifier: identifier)
+        let configuredUIDs: [String] = {
+            switch mode {
+            case .single:
+                let target = followsDefault ? deviceVolumeMonitor.defaultDeviceUID : selectedUID
+                return target.map { [$0] } ?? []
+            case .multi:
+                return selectedUIDs.sorted()
+            }
+        }()
+        let connectedTargetUIDs = configuredUIDs.filter { target in
+            audioEngine.outputDevices.contains { $0.uid == target }
+        }
+        let missingUIDs = audioEngine.missingFixedOutputUIDs(for: identifier)
         let canEdit = {
             let current = audioEngine.settingsManager.mixBook
             return uid == current.current && id == uid.flatMap { current.selected[$0] }
+        }
+        if !missingUIDs.isEmpty && connectedTargetUIDs.isEmpty {
+            let missingName = missingUIDs.first.flatMap { audioEngine.displayName(forDeviceUID: $0) }
+                ?? String(localized: "指定した出力")
+            HStack(spacing: 6) {
+                Label("\(missingName)（未接続）", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .lineLimit(1)
+                Spacer()
+                Button("既定出力に変更") {
+                    if mode == .multi {
+                        audioEngine.setDeviceSelectionModeForInactive(identifier: identifier, to: .single)
+                    }
+                    audioEngine.setDeviceRoutingForInactive(identifier: identifier, deviceUID: nil)
+                }
+                .controlSize(.mini)
+            }
+            .font(.caption)
+            .padding(.top, 4)
+        } else if let editing = uid, !connectedTargetUIDs.isEmpty, !connectedTargetUIDs.contains(editing),
+                  let first = connectedTargetUIDs.first {
+            let destName = audioEngine.displayName(forDeviceUID: first) ?? first
+            HStack(spacing: 6) {
+                Text("\(info.displayName)：この設定は現在の出力に反映されません")
+                    .lineLimit(1)
+                Spacer()
+                Button {
+                    audioEngine.activateMix(first)
+                } label: {
+                    Text("\(destName)を編集").lineLimit(1)
+                }
+                .controlSize(.mini)
+                .help("送信先の設定を編集")
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.top, 4)
         }
         InactiveAppRow(
             appInfo: info,
@@ -878,11 +962,12 @@ struct MenuBarPopupView: View {
             volume: audioEngine.getVolumeForInactive(identifier: identifier),
             devices: sortedDevices,
             deviceIconOverrides: audioEngine.settingsManager.deviceIconOverrides,
-            selectedDeviceUID: audioEngine.getDeviceRoutingForInactive(identifier: identifier),
-            selectedDeviceUIDs: audioEngine.getSelectedDeviceUIDsForInactive(identifier: identifier),
-            isFollowingDefault: audioEngine.isFollowingDefaultForInactive(identifier: identifier),
+            knownDeviceNames: audioEngine.settingsManager.settings.knownDeviceNames,
+            selectedDeviceUID: selectedUID,
+            selectedDeviceUIDs: selectedUIDs,
+            isFollowingDefault: followsDefault,
             defaultDeviceUID: deviceVolumeMonitor.defaultDeviceUID,
-            deviceSelectionMode: audioEngine.getDeviceSelectionModeForInactive(identifier: identifier),
+            deviceSelectionMode: mode,
             isMuted: audioEngine.getMuteForInactive(identifier: identifier),
             boost: audioEngine.getBoostForInactive(identifier: identifier),
             onBoostChange: { boost in
@@ -932,6 +1017,7 @@ struct MenuBarPopupView: View {
                 audioEngine.settingsManager.updateUserPreset(id: id, name: newName)
             },
             isEQExpanded: expandedRowID == displayableApp.id,
+            isParametricEQActive: audioEngine.isParametricEQActive(for: identifier),
             onEQToggle: {
                 toggleEQ(for: displayableApp.id, scrollProxy: scrollProxy)
             },
@@ -1300,9 +1386,18 @@ struct MenuBarPopupView: View {
                 guard let device = sortedDevices.first(where: { $0.uid == uid }) else {
                     return .ignored
                 }
-                let current = Double(deviceVolumeMonitor.volumes[device.id] ?? 1.0)
-                let next = Float(max(0.0, min(1.0, current + delta)))
-                deviceVolumeMonitor.setVolume(for: device.id, to: next)
+                let tier = audioEngine.outputVolumeBackend(for: device.id)
+                let currentGain = deviceVolumeMonitor.volumes[device.id] ?? 1.0
+                let currentMute = deviceVolumeMonitor.muteStates[device.id] ?? false
+                let currentSlider = VolumeMapping.sliderFraction(forSystemGain: currentGain, tier: tier)
+                let nextSlider = max(0.0, min(1.0, currentSlider + delta))
+                DeviceRow.applySliderChange(
+                    nextSlider,
+                    backend: tier,
+                    isMuted: currentMute,
+                    onVolumeChange: { deviceVolumeMonitor.setVolume(for: device.id, to: $0) },
+                    onMuteToggle: { deviceVolumeMonitor.setMute(for: device.id, to: false) }
+                )
             }
             return .handled
         }

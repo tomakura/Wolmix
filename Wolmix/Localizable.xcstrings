@@ -1446,7 +1446,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Edit apps"
+            "value": "Edit Apps"
           }
         },
         "ja": {
@@ -6486,7 +6486,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enabled"
+            "value": "Active"
           }
         },
         "ja": {
@@ -6630,7 +6630,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Editing output"
+            "value": "Editing Output"
           }
         },
         "ja": {
@@ -6877,6 +6877,406 @@
           "stringUnit": {
             "state": "translated",
             "value": "＋ バンドを追加"
+          }
+        }
+      }
+    },
+    "音量・EQを編集する出力を選びます。Macの既定出力は変わりません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose which output's mix and EQ to edit. Does not change macOS default output."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音量・EQを編集する出力を選びます。Macの既定出力は変わりません。"
+          }
+        }
+      }
+    },
+    "初回のため各アプリの音量と消音を引き継ぎました": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carried over app volumes and mutes for this new output"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "初回のため各アプリの音量と消音を引き継ぎました"
+          }
+        }
+      }
+    },
+    "通知を閉じる": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss notice"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通知を閉じる"
+          }
+        }
+      }
+    },
+    "デバイスを消音": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mute device"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デバイスを消音"
+          }
+        }
+      }
+    },
+    "この出力に送られるアプリ音声のみ消音します。デバイス本体の消音とは別です。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mutes only app audio routed to this output. Separate from hardware/device mute."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この出力に送られるアプリ音声のみ消音します。デバイス本体の消音とは別です。"
+          }
+        }
+      }
+    },
+    "この出力のアプリ音声を消音中（システム音は別）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App audio muted for this output (system sounds unaffected)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この出力のアプリ音声を消音中（システム音は別）"
+          }
+        }
+      }
+    },
+    "ミックス消音を解除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unmute Mix"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ミックス消音を解除"
+          }
+        }
+      }
+    },
+    "現在の処理順：": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active chain:"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在の処理順："
+          }
+        }
+      }
+    },
+    "並べ替え": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reorder"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "並べ替え"
+          }
+        }
+      }
+    },
+    "指定した出力": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assigned output"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指定した出力"
+          }
+        }
+      }
+    },
+    "%@（未接続・無音で待機中）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (Disconnected — silenced)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@（未接続・無音で待機中）"
+          }
+        }
+      }
+    },
+    "既定出力で再生": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play on Default"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "既定出力で再生"
+          }
+        }
+      }
+    },
+    "%@：この設定は現在の出力に反映されません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: Changes here won't affect its active output"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：この設定は現在の出力に反映されません"
+          }
+        }
+      }
+    },
+    "%@を編集": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@を編集"
+          }
+        }
+      }
+    },
+    "%@：出力待ち": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: Waiting for output"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：出力待ち"
+          }
+        }
+      }
+    },
+    "%@（未接続）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (Disconnected)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@（未接続）"
+          }
+        }
+      }
+    },
+    "既定出力に変更": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Default"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "既定出力に変更"
+          }
+        }
+      }
+    },
+    "未接続の機器": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnected device"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未接続の機器"
+          }
+        }
+      }
+    },
+    "グラフィックEQ（10バンド・有効）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Graphic EQ (10-Band · On)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グラフィックEQ（10バンド・有効）"
+          }
+        }
+      }
+    },
+    "パラメトリックEQを開く…（有効）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Parametric EQ… (On)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パラメトリックEQを開く…（有効）"
+          }
+        }
+      }
+    },
+    "イコライザー（有効）— グラフィックEQ・パラメトリックEQ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Equalizer (Active) — Graphic EQ & Parametric EQ"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "イコライザー（有効）— グラフィックEQ・パラメトリックEQ"
+          }
+        }
+      }
+    },
+    "オフ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オフ"
+          }
+        }
+      }
+    },
+    "AutoEQ補正": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AutoEQ Correction"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AutoEQ補正"
+          }
+        }
+      }
+    },
+    "AutoEQを閉じる": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close AutoEQ"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AutoEQを閉じる"
+          }
+        }
+      }
+    },
+    "ヘッドホン補正（AutoEQ）を設定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configure headphone correction (AutoEQ)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヘッドホン補正（AutoEQ）を設定"
           }
         }
       }
