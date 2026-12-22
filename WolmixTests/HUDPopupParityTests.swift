@@ -64,3 +64,31 @@ struct VolumeHotkeyStepCoverageTests {
         #expect(pressesToMax == 16)
     }
 }
+
+@MainActor
+@Suite("Device volume changes while muted")
+struct DeviceVolumeChangeTests {
+    @Test(arguments: [VolumeControlTier.hardware, .software, .ddc])
+    func displayedZeroKeepsMute(backend: VolumeControlTier) {
+        for slider in [0.0, 0.003] {
+            var writes: [Float] = []
+            var toggles = 0
+            DeviceRow.applySliderChange(slider, backend: backend, isMuted: true,
+                                        onVolumeChange: { writes.append($0) }, onMuteToggle: { toggles += 1 })
+            #expect(toggles == 0)
+            #expect(writes == [DeviceRow.sliderToVolume(slider, backend: backend)])
+        }
+    }
+
+    @Test(arguments: [VolumeControlTier.hardware, .software, .ddc])
+    func chosenLevelWinsOverSavedVolume(backend: VolumeControlTier) {
+        var level: Float = 0
+        var toggles = 0
+        DeviceRow.applySliderChange(0.1, backend: backend, isMuted: true, onVolumeChange: { level = $0 }) {
+            toggles += 1
+            if backend == .ddc || (backend == .software && level == 0) { level = 0.8 }
+        }
+        #expect(toggles == 1)
+        #expect(level == DeviceRow.sliderToVolume(0.1, backend: backend))
+    }
+}

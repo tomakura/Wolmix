@@ -25,6 +25,7 @@ struct PairedDeviceRow: View {
                     : DesignTokens.Colors.textPrimary)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .help(device.name)
 
             // Inline error (between name and button)
             if let error = errorMessage {
@@ -32,7 +33,7 @@ struct PairedDeviceRow: View {
                     .font(DesignTokens.Typography.caption)
                     .foregroundStyle(DesignTokens.Colors.textTertiary)
                     .lineLimit(1)
-                    .fixedSize()
+                    .help(error)
             }
 
             // Connect button or spinner
@@ -44,14 +45,16 @@ struct PairedDeviceRow: View {
                         minHeight: DesignTokens.Dimensions.minTouchTarget
                     )
             } else {
-                Button("Connect") {
-                    onConnect()
+                Button(action: onConnect) {
+                    Text("Connect")
+                        .padding(.horizontal, DesignTokens.Spacing.sm)
+                        .padding(.vertical, DesignTokens.Spacing.xxs + 1)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(DesignTokens.Colors.textPrimary)
-                .padding(.horizontal, DesignTokens.Spacing.sm)
-                .padding(.vertical, DesignTokens.Spacing.xxs + 1)
+                .fixedSize()
                 .background(
                     RoundedRectangle(cornerRadius: DesignTokens.Dimensions.buttonRadius)
                         .fill(.regularMaterial)

@@ -46,23 +46,11 @@ struct DeviceRow: View {
 
     @State private var sliderValue: Double
     @State private var isEditing = false
-    @State private var suppressSliderAutoUnmute = false
     /// Suppresses write-back when slider is being synced from a device volume change.
     /// Breaks the quantization feedback loop on USB DACs with discrete dB steps.
     @State private var isUpdatingSliderFromDevice = false
 
-    /// The displayed percentage value, matching EditablePercentage's formula.
-    /// Used for icon and unmute logic so visual state stays consistent with the label.
-    private var displayedPercentage: Int { Int(round(sliderValue * 100)) }
-
-    /// Show muted icon when system muted OR displayed volume is 0%.
-    /// Uses percentage threshold (not exact sliderValue == 0) because SwiftUI Slider
-    /// and volume clamping can leave sliderValue at tiny non-zero values (e.g. 0.003)
-    /// that display as "0%" but fail exact Double equality.
-    private var showMutedIcon: Bool { isMuted || displayedPercentage == 0 }
-
-    /// Default slider position to restore when unmuting from 0 (50%)
-    private let defaultUnmuteVolume: Double = 0.5
+    private var isSilent: Bool { DeviceRow.displaysZero(sliderValue) }
 
     private var displayIcon: NSImage? {
         DeviceIconResolver.displayIcon(
@@ -123,17 +111,6 @@ struct DeviceRow: View {
 
     var body: some View {
         deviceHeader
-            .contentShape(Rectangle())
-            .onTapGesture {
-                // Whole-row tap sets this device as default. Inner controls
-                // (volume slider, mute button, AutoEQ picker, percent field)
-                // are Button/Slider/TextField subviews that capture their
-                // own gestures, so they do not propagate to this handler.
-                // Mirrors the macOS Sound submenu pattern.
-                if !isDefault {
-                    onSetDefault()
-                }
-            }
             .hoverableRow(isFocused: isFocused)
     }
 
@@ -141,11 +118,12 @@ struct DeviceRow: View {
 
     private var deviceHeader: some View {
         HStack(spacing: DesignTokens.Spacing.sm) {
-            // Tinted badge replaces the prior leading RadioButton.
-            // Selection is now signalled by a checkmark on the
-            // badge plus bold device name; the row-level gesture in `body`
-            // handles tap-to-set-default.
-            DeviceBadge(icon: displayIcon, isSelected: isDefault)
+            DefaultDeviceButton(
+                icon: displayIcon,
+                name: device.name,
+                isDefault: isDefault,
+                onSetDefault: onSetDefault
+            )
 
             // Device name + optional AutoEQ profile subtitle + AutoEQ picker
             HStack(spacing: DesignTokens.Spacing.xs) {
@@ -190,22 +168,9 @@ struct DeviceRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            // Mute button
-            MuteButton(isMuted: showMutedIcon, levelFraction: sliderValue) {
-                if showMutedIcon {
-                    // Unmute: restore to default if displayed as 0%
-                    if displayedPercentage == 0 {
-                        suppressSliderAutoUnmute = isMuted
-                        sliderValue = defaultUnmuteVolume
-                    }
-                    if isMuted {
-                        onMuteToggle()  // Toggle system mute
-                    }
-                } else {
-                    // Mute
-                    onMuteToggle()  // Toggle system mute
-                }
-            }
+            MuteButton(isMuted: isMuted || isSilent, levelFraction: sliderValue, action: onMuteToggle)
+                .disabled(isSilent)
+                .help(isSilent ? Text("スライダで音量を上げてください") : (isMuted ? Text("Unmute") : Text("Mute")))
 
             // Volume slider (Liquid Glass)
             LiquidGlassSlider(
@@ -214,22 +179,15 @@ struct DeviceRow: View {
                     isEditing = editing
                 }
             )
-            .opacity(showMutedIcon ? 0.5 : 1.0)
+            .opacity(isMuted || isSilent ? 0.5 : 1.0)
             .onChange(of: sliderValue) { _, newValue in
                 // Skip write-back when syncing from device (breaks USB DAC quantization spiral)
                 if isUpdatingSliderFromDevice {
                     isUpdatingSliderFromDevice = false
                     return
                 }
-                onVolumeChange(Self.sliderToVolume(newValue, backend: volumeBackend))
-                if suppressSliderAutoUnmute {
-                    suppressSliderAutoUnmute = false
-                    return
-                }
-                // Auto-unmute when slider moved while muted
-                if isMuted && newValue > 0 {
-                    onMuteToggle()
-                }
+                Self.applySliderChange(newValue, backend: volumeBackend, isMuted: isMuted,
+                                       onVolumeChange: onVolumeChange, onMuteToggle: onMuteToggle)
             }
             .scrollWheelStep($sliderValue, in: 0.0...1.0)
 
@@ -256,6 +214,20 @@ struct DeviceRow: View {
 }
 
 extension DeviceRow {
+    static func displaysZero(_ slider: Double) -> Bool {
+        (slider * 100).rounded() == 0
+    }
+
+    static func applySliderChange(_ slider: Double, backend: VolumeControlTier, isMuted: Bool,
+                                  onVolumeChange: (Float) -> Void, onMuteToggle: () -> Void) {
+        let shouldUnmute = isMuted && !displaysZero(slider)
+        // DDC unmute schedules the saved level. Replace that pending write with the
+        // chosen level. Software mute instead restores only if the level is still zero.
+        if shouldUnmute && backend == .ddc { onMuteToggle() }
+        onVolumeChange(sliderToVolume(slider, backend: backend))
+        if shouldUnmute && backend != .ddc { onMuteToggle() }
+    }
+
     // MARK: - Volume Mapping
 
     static func volumeToSlider(_ volume: Float, backend: VolumeControlTier) -> Double {
@@ -271,6 +243,36 @@ extension DeviceRow {
     static func autoEQSubtitle(profileName: String?, isEnabled: Bool) -> String? {
         guard let profileName else { return nil }
         return isEnabled ? profileName : "\(profileName) (off)"
+    }
+}
+
+struct DefaultDeviceButton: View {
+    let icon: NSImage?
+    let name: String
+    let isDefault: Bool
+    var fallbackSymbol = "speaker.wave.2.fill"
+    let onSetDefault: () -> Void
+
+    var body: some View {
+        Button(action: onSetDefault) {
+            DeviceBadge(icon: icon, isSelected: isDefault, fallbackSymbol: fallbackSymbol)
+                .overlay(alignment: .bottomTrailing) {
+                    if !isDefault {
+                        Image(systemName: "circle")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.secondary)
+                            .background(Circle().fill(.background).padding(-1))
+                            .offset(x: 3, y: 2)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isDefault)
+        .accessibilityLabel(Text(verbatim: name))
+        .accessibilityAddTraits(isDefault ? .isSelected : [])
+        .help(isDefault ? Text("既定のデバイス") : Text("既定にする"))
     }
 }
 
