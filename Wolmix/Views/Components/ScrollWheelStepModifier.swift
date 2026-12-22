@@ -22,12 +22,18 @@ struct ScrollWheelStepModifier<V: BinaryFloatingPoint>: ViewModifier {
 
     private func install() {
         monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
+            var next = value
             ScrollWheelStep.apply(
                 event: event,
-                value: &value,
+                value: &next,
                 sensitivity: sensitivity,
                 in: range
             )
+            // Only invoke the Binding setter when the value actually changed so zero-delta,
+            // horizontal, momentum-tail, or clamped events never trigger side effects (e.g. unmute).
+            if next != value {
+                value = next
+            }
             return nil
         }
     }

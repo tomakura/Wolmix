@@ -164,6 +164,7 @@ final class MixGraph {
                     destinations[uid] = try Destination(device.id, rate: rate)
                 }
                 guard let dest = destinations[uid] else { continue }
+                store.ensureMixExists(for: uid)
                 let mix = store.snapshot(for: uid)
                 let bypass = mix.bypass == true
                 let deviceGain = monitor.outputProcessingGain(for: device.id)

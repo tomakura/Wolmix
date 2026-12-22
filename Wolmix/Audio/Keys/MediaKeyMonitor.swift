@@ -240,6 +240,7 @@ final class MediaKeyMonitor {
             currentMute: volumeMonitor.muteStates[deviceID] ?? false,
             setVolume: { id, vol in volumeMonitor.setVolume(for: id, to: vol) },
             setMute:   { id, mute in volumeMonitor.setMute(for: id, to: mute) },
+            readCurrentVolume: { volumeMonitor.volumes[deviceID] ?? 0 },
             playFeedback: { gain in
                 self.feedbackPlayer?.requestFeedback(
                     gain: gain,
@@ -262,6 +263,7 @@ final class MediaKeyMonitor {
         currentMute: Bool,
         setVolume: (AudioDeviceID, Float) -> Void,
         setMute: (AudioDeviceID, Bool) -> Void,
+        readCurrentVolume: (() -> Float)? = nil,
         playFeedback: (Float) -> Void = { _ in }
     ) {
         let shouldShowHUD = !popupVisibility.isVisible
@@ -295,13 +297,18 @@ final class MediaKeyMonitor {
             let nextSlider = max(0, currentSlider - sliderDelta)
             let newVolume = VolumeMapping.systemGain(forSliderFraction: nextSlider, tier: tier)
             let willBeSilent = nextSlider <= 0.001
-            // muted+audible → unmute; unmuted+silent → auto-mute (system HUD parity).
-            if currentMute && !willBeSilent {
-                setMute(deviceID, false)
-            } else if !currentMute && willBeSilent {
-                setMute(deviceID, true)
+            // muted+audible → unmute; unmuted+silent → write 0 first, then auto-mute so 0 is saved.
+            if willBeSilent {
+                setVolume(deviceID, newVolume)
+                if !currentMute {
+                    setMute(deviceID, true)
+                }
+            } else {
+                if currentMute {
+                    setMute(deviceID, false)
+                }
+                setVolume(deviceID, newVolume)
             }
-            setVolume(deviceID, newVolume)
             playFeedback(VolumeFeedback.gain(tier: tier, sliderFraction: nextSlider))
             if shouldShowHUD {
                 hudController.show(sliderFraction: nextSlider, mute: willBeSilent, deviceName: deviceName)
@@ -311,8 +318,14 @@ final class MediaKeyMonitor {
         case .muteToggle:
             let newMute = !currentMute
             setMute(deviceID, newMute)
+            let displayedSlider: Double
+            if let readCurrentVolume {
+                displayedSlider = VolumeMapping.sliderFraction(forSystemGain: readCurrentVolume(), tier: tier)
+            } else {
+                displayedSlider = currentSlider
+            }
             if shouldShowHUD {
-                hudController.show(sliderFraction: currentSlider, mute: newMute, deviceName: deviceName)
+                hudController.show(sliderFraction: displayedSlider, mute: newMute, deviceName: deviceName)
             }
             iconCoordinator?.flashDevice()
         }

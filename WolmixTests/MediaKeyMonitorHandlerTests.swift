@@ -593,4 +593,35 @@ struct MediaKeyMonitorHandlerTests {
         #expect(writtenMute == true)
         #expect(feedbackCalls == 1)
     }
+
+    @Test("volumeDown reaching 0 writes 0 BEFORE muting so DDC/software mute saves 0")
+    func volumeDownToZeroWritesVolumeBeforeMute() {
+        let (monitor, _, _, settings) = makeMonitor()
+        var appSettings = settings.appSettings
+        appSettings.volumeHotkeyStep = .normal
+        settings.updateAppSettings(appSettings)
+        var events: [String] = []
+        monitor.handleCore(
+            event: .volumeDown(isRepeat: false), deviceID: 1, tier: .ddc,
+            deviceName: "Test Display", currentVolume: 1.0 / 16.0, currentMute: false,
+            setVolume: { _, v in events.append("vol:\(v)") },
+            setMute: { _, m in events.append("mute:\(m)") }
+        )
+        #expect(events == ["vol:0.0", "mute:true"])
+    }
+
+    @Test("muteToggle unmuting software volume displays restored slider fraction in HUD")
+    func muteToggleUnmuteReadsRestoredSoftwareVolumeForHUD() {
+        let (monitor, hud, _, _) = makeMonitor()
+        var liveVolume: Float = 0.0
+        monitor.handleCore(
+            event: .muteToggle, deviceID: 1, tier: .software,
+            deviceName: "Soft DAC", currentVolume: 0.0, currentMute: true,
+            setVolume: { _, v in liveVolume = v },
+            setMute: { _, muted in if !muted { liveVolume = 0.36 } },
+            readCurrentVolume: { liveVolume }
+        )
+        #expect(hud.hudState.mute == false)
+        #expect(abs(hud.hudState.sliderFraction - 0.6) < 1e-5)
+    }
 }

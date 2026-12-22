@@ -38,18 +38,19 @@ struct WolmixProfileTests {
         let store = SettingsManager(directory: dir)
         #expect(store.selectMix("builtin"))
         store.setVolume(for: "chrome", to: 0.7)
+        store.setBoost(for: "chrome", to: .x4)
+        // Routing to "usb" freezes "usb"'s initial profile with chrome=0.7 (no boost).
         store.setDeviceRouting(for: "pinned", deviceUID: "usb")
+        // Editing "pinned" on "builtin" afterwards must NOT bleed into "usb".
         store.setVolume(for: "pinned", to: 0.3)
         store.setMute(for: "pinned", to: true)
-        store.setBoost(for: "chrome", to: .x4)
         #expect(store.selectMix("usb"))
-        // First-time output safely inherits volume and mute, never boost or EQ.
         #expect(store.getVolume(for: "chrome") == 0.7)
-        #expect(store.getVolume(for: "pinned") == 0.3)
-        #expect(store.getMute(for: "pinned") == true)
+        #expect(store.getVolume(for: "pinned") == nil)
+        #expect(store.getMute(for: "pinned") == nil)
         #expect(store.getBoost(for: "chrome") == nil)
-        #expect(store.recentlyInitializedMixUID == "usb")
         #expect(store.snapshot(for: "builtin").volumes["pinned"] == 0.3)
+        #expect(store.snapshot(for: "builtin").mutes["pinned"] == true)
         #expect(store.getDeviceRouting(for: "pinned") == "usb")
         store.setVolume(for: "chrome", to: 0.4)
         let first = try #require(store.mixBook.selected["usb"])
@@ -82,17 +83,18 @@ struct WolmixProfileTests {
             $0.manual = .manualDefault
             $0.manualEnabled = true
         }
-        // Reading snapshot before selectMix must also carry safe volume/mute and omit boost/EQ/gain.
-        let preview = store.snapshot(for: "headphones")
-        #expect(preview.volumes["music"] == 0.25)
-        #expect(preview.mutes["call"] == true)
-        #expect(preview.boosts.isEmpty)
-        #expect(preview.curves.isEmpty)
-        #expect(preview.outputGainDB == nil)
-        #expect(preview.outputMuted == nil)
-        #expect(!preview.manualEnabled)
+        // First routing to an unregistered output freezes its initial snapshot once (safe volume/mute, no boost/EQ/gain).
+        store.setDeviceRouting(for: "music", deviceUID: "dac")
+        let dacInitial = store.snapshot(for: "dac")
+        #expect(dacInitial.volumes["music"] == 0.25)
+        #expect(dacInitial.mutes["call"] == true)
+        #expect(dacInitial.boosts.isEmpty)
+        #expect(dacInitial.curves.isEmpty)
+        #expect(dacInitial.outputGainDB == nil)
+        #expect(dacInitial.outputMuted == nil)
+        #expect(!dacInitial.manualEnabled)
 
-        // Switching creates an independent profile seeded safely, without mutating speaker.
+        // Switching to another output and raising music to 100%/unmuted must NOT alter dac's frozen snapshot!
         #expect(store.selectMix("headphones"))
         #expect(store.recentlyInitializedMixUID == "headphones")
         #expect(store.getVolume(for: "music") == 0.25)
@@ -102,6 +104,11 @@ struct WolmixProfileTests {
         #expect(store.getEQSettings(for: "music") == EQSettings())
         #expect(store.liveMix.outputGainDB == nil)
         #expect(store.liveMix.outputMuted == nil)
+
+        store.setVolume(for: "music", to: 1.0)
+        store.setMute(for: "call", to: false)
+        #expect(store.snapshot(for: "dac").volumes["music"] == 0.25)
+        #expect(store.snapshot(for: "dac").mutes["call"] == true)
 
         store.dismissRecentlyInitializedMixNotice()
         #expect(store.recentlyInitializedMixUID == nil)
@@ -113,6 +120,15 @@ struct WolmixProfileTests {
         #expect(store.getVolume(for: "music") == 0.25)
         #expect(store.getBoost(for: "music") == .x3)
         #expect(store.liveMix.outputGainDB == -9)
+    }
+
+    @Test func inactiveAppUsesConfiguredDefaultNewAppVolume() {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = SettingsManager(directory: dir)
+        store.appSettings.defaultNewAppVolume = VolumeMapping.sliderToGain(0.5)
+        let coordinator = AppListCoordinator(settingsManager: store)
+        #expect(abs(coordinator.getVolumeForInactive(identifier: "com.example.App") - 0.25) < 1e-6)
     }
 
     @Test func manageAndTransferProfiles() throws {

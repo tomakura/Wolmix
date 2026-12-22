@@ -141,13 +141,22 @@ struct WolmixApp: App {
             let tier = volumeMonitor.outputVolumeBackend(for: deviceID)
             let currentMute = volumeMonitor.muteStates[deviceID] ?? false
             let willBeSilent = sliderFraction <= 0.001
-            if currentMute && !willBeSilent {
-                volumeMonitor.setMute(for: deviceID, to: false)
-            } else if !currentMute && willBeSilent {
-                volumeMonitor.setMute(for: deviceID, to: true)
-            }
             let gain = VolumeMapping.systemGain(forSliderFraction: sliderFraction, tier: tier)
-            volumeMonitor.setVolume(for: deviceID, to: gain)
+            if willBeSilent {
+                // Write 0 BEFORE muting so DDC/software mute saves 0 instead of the old higher volume.
+                volumeMonitor.setVolume(for: deviceID, to: gain)
+                if !currentMute {
+                    volumeMonitor.setMute(for: deviceID, to: true)
+                }
+            } else {
+                DeviceRow.applySliderChange(
+                    sliderFraction,
+                    backend: tier,
+                    isMuted: currentMute,
+                    onVolumeChange: { volumeMonitor.setVolume(for: deviceID, to: $0) },
+                    onMuteToggle: { volumeMonitor.setMute(for: deviceID, to: false) }
+                )
+            }
             feedbackPlayer.requestFeedback(
                 gain: VolumeFeedback.gain(tier: tier, sliderFraction: sliderFraction)
             )

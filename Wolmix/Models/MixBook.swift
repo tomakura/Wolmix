@@ -42,6 +42,15 @@ struct MixBook: Codable {
         devices[uid]?.first { $0.id == selected[uid] }
     }
 
+    @discardableResult
+    mutating func ensureOutput(_ uid: String, initial: MixSnapshot) -> Bool {
+        guard !uid.isEmpty, devices[uid]?.isEmpty != false else { return false }
+        let slot = MixSlot(name: "Default", mix: initial)
+        devices[uid] = [slot]
+        selected[uid] = slot.id
+        return true
+    }
+
     mutating func capture(_ mix: MixSnapshot) {
         guard let uid = current, let index = devices[uid]?.firstIndex(where: { $0.id == selected[uid] }) else { return }
         devices[uid]?[index].mix = mix

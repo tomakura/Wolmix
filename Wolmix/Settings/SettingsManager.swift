@@ -251,6 +251,7 @@ final class SettingsManager {
     }
 
     func setDeviceRouting(for identifier: String, deviceUID: String) {
+        ensureMixExists(for: deviceUID)
         settings.appDeviceRouting[identifier] = deviceUID
         scheduleSave()
     }
@@ -316,6 +317,9 @@ final class SettingsManager {
     }
 
     func setSelectedDeviceUIDs(for identifier: String, to uids: Set<String>) {
+        for uid in uids {
+            ensureMixExists(for: uid)
+        }
         settings.appSelectedDeviceUIDs[identifier] = Array(uids)
         scheduleSave()
     }
@@ -1006,9 +1010,18 @@ extension SettingsManager {
         )
     }
 
+    /// Freezes a brand-new output's initial Default profile once (carrying over safe app
+    /// volumes and mutes at that moment) so later edits on other outputs never bleed into it.
+    func ensureMixExists(for uid: String) {
+        guard settings.book.current != nil, !uid.isEmpty, settings.book.devices[uid]?.isEmpty != false else { return }
+        if settings.book.ensureOutput(uid, initial: initialMix(for: uid)) {
+            scheduleSave()
+        }
+    }
+
     func snapshot(for uid: String) -> MixSnapshot {
         if uid == settings.book.current { return liveMix }
-        return settings.book.active(uid)?.mix ?? initialMix(for: uid)
+        return settings.book.active(uid)?.mix ?? MixSnapshot(correction: settings.deviceAutoEQ[uid])
     }
 
     func editMix(_ uid: String, id: UUID, change: (inout MixSnapshot) -> Void) {

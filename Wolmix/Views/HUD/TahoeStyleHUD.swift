@@ -21,6 +21,7 @@ struct TahoeStyleHUD: View {
     // MARK: - State
 
     @State private var dragValue: Double? = nil
+    @State private var isDragging = false
 
     // MARK: - Derived state
 
@@ -56,10 +57,10 @@ struct TahoeStyleHUD: View {
     #endif
 
     private var accessibilityDescription: String {
-        let device = deviceName.isEmpty ? "Unknown device" : deviceName
+        let device = deviceName.isEmpty ? String(localized: "不明なデバイス") : deviceName
         let percent = Int((displayFloat * 100).rounded())
-        if displayMute { return "\(device), muted, volume at \(percent) percent" }
-        return "\(device), volume \(percent) percent"
+        if displayMute { return String(localized: "\(device)、消音中、音量\(percent)%") }
+        return String(localized: "\(device)、音量\(percent)%")
     }
 
     private var sliderBinding: Binding<Double> {
@@ -72,9 +73,9 @@ struct TahoeStyleHUD: View {
         )
     }
 
-    private var scrollBinding: Binding<Double> {
+    var scrollBinding: Binding<Double> {
         Binding(
-            get: { Double(max(0, min(1, sliderFraction))) },
+            get: { Double(displayFloat) },
             set: { newValue in
                 dragValue = nil
                 onSliderChange?(Float(newValue))
@@ -107,6 +108,7 @@ struct TahoeStyleHUD: View {
                     in: 0...1,
                     showUnityMarker: false
                 ) { editing in
+                    isDragging = editing
                     if !editing { dragValue = nil }
                 }
                 .opacity(displayMute ? 0.5 : 1.0)
@@ -135,11 +137,11 @@ struct TahoeStyleHUD: View {
             onHoverChange?(hovering)
         }
         .onChange(of: sliderFraction) { _, _ in
-            // External source pushed a value; drop the sticky drag snapshot.
-            dragValue = nil
+            // External source pushed a value; drop the sticky drag snapshot when not actively dragging.
+            if !isDragging { dragValue = nil }
         }
         .onChange(of: mute) { _, _ in
-            dragValue = nil
+            if !isDragging { dragValue = nil }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityDescription)

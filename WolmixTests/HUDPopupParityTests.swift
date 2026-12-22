@@ -4,6 +4,8 @@
 
 import Testing
 import Foundation
+import CoreGraphics
+import SwiftUI
 @testable import Wolmix
 
 @Suite("HUD slider fraction matches popup slider position for every tier")
@@ -111,12 +113,79 @@ struct DeviceVolumeChangeTests {
         monitor.setMute(for: device.id, to: false)
         #expect(monitor.volumes[device.id] == 0.36)
 
-        // Lower to 0%, then toggle mute ON and OFF -> must remain 0%, not 0.36 or 0.5!
+        // Lower to 0% while unmuted, then toggle mute ON and OFF -> must remain 0%, not 0.36 or 0.5!
         monitor.setVolume(for: device.id, to: 0)
         monitor.setMute(for: device.id, to: true)
         monitor.setMute(for: device.id, to: false)
         #expect(monitor.volumes[device.id] == 0)
         #expect(monitor.muteStates[device.id] == false)
+    }
+
+    @Test("Lowering software volume while already muted preserves the saved unmute level")
+    func softwareVolumeDownWhileMutedPreservesSavedLevel() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = SettingsManager(directory: dir)
+        let deviceMonitor = AudioDeviceMonitor()
+        deviceMonitor.refresh()
+        defer { deviceMonitor.stop() }
+        let device = try #require(deviceMonitor.outputDevices.first)
+        store.setDeviceVolumeTierOverride(for: device.uid, to: .software)
+        let monitor = DeviceVolumeMonitor(deviceMonitor: deviceMonitor, settingsManager: store)
+
+        monitor.setVolume(for: device.id, to: 0.36)
+        monitor.setMute(for: device.id, to: true)
+        // Lowering volume to 0 while already muted must NOT wipe saved 0.36.
+        monitor.setVolume(for: device.id, to: 0)
+        monitor.setMute(for: device.id, to: false)
+        #expect(monitor.volumes[device.id] == 0.36)
+    }
+
+    @Test("Tahoe HUD interactive drag and consecutive scrolls accumulate without snapping back")
+    func tahoeHUDInteractiveDragAndScrollAccumulate() {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = SettingsManager(directory: dir)
+        let hud = HUDWindowController(
+            settingsManager: store,
+            mediaKeyStatus: MediaKeyStatus(),
+            popupVisibility: PopupVisibilityService()
+        )
+        hud.frameProvider = { NSRect(x: 0, y: 0, width: 1440, height: 900) }
+        var written: [Double] = []
+        hud.volumeWriter = { written.append($0) }
+
+        hud.show(sliderFraction: 0.8, mute: false, deviceName: "Speakers")
+        #expect(abs(hud.hudState.sliderFraction - 0.8) < 1e-6)
+
+        // Drag from 80% down to 20%: HUD state updates to 20% and stays there on release.
+        hud.applyInteractiveSliderChange(0.2)
+        #expect(abs(hud.hudState.sliderFraction - 0.2) < 1e-6)
+        #expect(hud.hudState.mute == false)
+
+        // Scroll 1 step down from 20% -> 17.5% (must NOT jump back near 80%).
+        let hudView = TahoeStyleHUD(
+            sliderFraction: hud.hudState.sliderFraction,
+            mute: hud.hudState.mute,
+            deviceName: hud.hudState.deviceName,
+            onSliderChange: { hud.applyInteractiveSliderChange($0) }
+        )
+        hudView.scrollBinding.wrappedValue = hudView.scrollBinding.wrappedValue - 0.025
+        #expect(abs(hud.hudState.sliderFraction - 0.175) < 1e-5)
+
+        // 20 consecutive +2.5% scrolls from 50% must reach 100%.
+        hud.show(sliderFraction: 0.5, mute: false, deviceName: "Speakers")
+        for _ in 0..<20 {
+            let current = TahoeStyleHUD(
+                sliderFraction: hud.hudState.sliderFraction,
+                mute: hud.hudState.mute,
+                deviceName: hud.hudState.deviceName,
+                onSliderChange: { hud.applyInteractiveSliderChange($0) }
+            )
+            current.scrollBinding.wrappedValue = min(1.0, current.scrollBinding.wrappedValue + 0.025)
+        }
+        #expect(abs(hud.hudState.sliderFraction - 1.0) < 1e-5)
+        #expect(abs((written.last ?? 0) - 1.0) < 1e-5)
     }
 
     @Test("Software volume unmute at 0% with no prior saved volume stays at 0%")

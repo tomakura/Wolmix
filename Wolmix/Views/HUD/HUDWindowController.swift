@@ -3,6 +3,32 @@ import AppKit
 import SwiftUI
 import os
 
+/// Observable live HUD state so interactive drag/scroll edits update the HUD
+/// immediately without reverting to the stale fraction from the initial `show()` call.
+@Observable
+@MainActor
+final class HUDState {
+    var sliderFraction: Float = 0
+    var mute: Bool = false
+    var deviceName: String = ""
+}
+
+private struct LiveTahoeStyleHUD: View {
+    let state: HUDState
+    let onSliderChange: (Float) -> Void
+    let onHoverChange: (Bool) -> Void
+
+    var body: some View {
+        TahoeStyleHUD(
+            sliderFraction: state.sliderFraction,
+            mute: state.mute,
+            deviceName: state.deviceName,
+            onSliderChange: onSliderChange,
+            onHoverChange: onHoverChange
+        )
+    }
+}
+
 /// Owns the on-screen volume HUD panel and its auto-hide timing.
 @MainActor
 final class HUDWindowController: MediaKeyHUDPresenting {
@@ -10,6 +36,8 @@ final class HUDWindowController: MediaKeyHUDPresenting {
     private let mediaKeyStatus: MediaKeyStatus
     private let popupVisibility: PopupVisibilityService
     private let logger = Logger(subsystem: "jp.tomakura.Wolmix", category: "HUDWindowController")
+
+    let hudState = HUDState()
 
     private var panel: NSPanel?
     private var hostingView: NSHostingView<AnyView>?
@@ -60,6 +88,15 @@ final class HUDWindowController: MediaKeyHUDPresenting {
         }
     }
 
+    /// Applies an interactive drag/scroll update from the Tahoe HUD, keeping
+    /// the observable HUD state synchronized before writing through to the device.
+    func applyInteractiveSliderChange(_ newFraction: Float) {
+        let clamped = max(Float(0), min(Float(1), newFraction))
+        hudState.sliderFraction = clamped
+        hudState.mute = clamped <= 0.001
+        volumeWriter?(Double(clamped))
+    }
+
     // MARK: - Style-indexed hide delay
 
     func hideDelay(for style: HUDStyle) -> Duration {
@@ -96,17 +133,18 @@ final class HUDWindowController: MediaKeyHUDPresenting {
 
         let scheme = appearance.swiftUIColorScheme
         let displayFraction = Float(max(0, min(1, sliderFraction)))
+        hudState.sliderFraction = displayFraction
+        hudState.mute = mute
+        hudState.deviceName = deviceName
         let root: AnyView
         let size: NSSize
         switch style {
         case .tahoe:
             root = AnyView(
-                TahoeStyleHUD(
-                    sliderFraction: displayFraction,
-                    mute: mute,
-                    deviceName: deviceName,
+                LiveTahoeStyleHUD(
+                    state: hudState,
                     onSliderChange: { [weak self] newFraction in
-                        self?.volumeWriter?(Double(newFraction))
+                        self?.applyInteractiveSliderChange(newFraction)
                     },
                     onHoverChange: { [weak self] hovering in
                         self?.handleHoverChange(hovering)

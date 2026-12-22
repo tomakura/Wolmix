@@ -398,9 +398,6 @@ final class DeviceVolumeMonitor: DeviceVolumeProviding {
             }
             volumes[deviceID] = clamped
             settingsManager.setSoftwareDeviceVolume(for: deviceUID, to: clamped)
-            if clamped == 0 && muteStates[deviceID] == true {
-                settingsManager.setSoftwareDeviceSavedVolume(for: deviceUID, to: 0)
-            }
             onVolumeChanged?(deviceID, clamped)
         }
     }
