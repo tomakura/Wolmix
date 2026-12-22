@@ -1,13 +1,48 @@
 import SwiftUI
 
+// Owned by the target-specific editor. Keep only removed items so later edits survive undo.
+struct DeletionHistory<Item> {
+    private var removed: [(index: Int, item: Item)] = []
+    var canUndo: Bool { !removed.isEmpty }
+
+    mutating func delete(at index: Int, from items: inout [Item]) {
+        removed.append((index, items.remove(at: index)))
+        if removed.count > 20 { removed.removeFirst() }
+    }
+
+    @discardableResult
+    mutating func undo(in items: inout [Item]) -> Int? {
+        guard let last = removed.popLast() else { return nil }
+        let index = min(last.index, items.count)
+        items.insert(last.item, at: index)
+        return index
+    }
+}
+
+struct EQComparison {
+    private(set) var isB = false
+    private(set) var alternate: AutoEQProfile?
+    var history = DeletionHistory<AutoEQFilter>()
+    private var alternateHistory = DeletionHistory<AutoEQFilter>()
+
+    mutating func switchSide(current: AutoEQProfile) -> AutoEQProfile {
+        let next = alternate ?? current
+        alternate = current
+        swap(&history, &alternateHistory)
+        isB.toggle()
+        return next
+    }
+}
+
 struct ManualEQEditor: View {
+    @Environment(\.colorScheme) private var scheme
     @Binding var profile: AutoEQProfile?
     let saved: AutoEQProfile?
     let processor: ManualEQProcessor?
     var graphHeight: CGFloat = 360
     @State private var bypassed: AutoEQProfile?
-    @State private var alternate: AutoEQProfile?
-    @State private var comparing = false
+    var isActive = true
+    @State private var comparison = EQComparison()
     @State private var warn = false
 
     @State private var dragging = false
@@ -30,18 +65,20 @@ struct ManualEQEditor: View {
                     get: { value.preampDB }, set: { profile?.preampDB = $0 }
                 ), limits: -24...24).disabled(profile == nil)
                 Spacer()
-                Picker("比較", selection: Binding(get: { comparing }, set: { next in
-                    guard comparing != next else { return }
-                    let previous = value
-                    profile = alternate ?? previous
-                    alternate = previous
-                    comparing = next
-                })) {
-                    Text("A").tag(false)
-                    Text("B").tag(true)
-                }.pickerStyle(.segmented).frame(width: 174).disabled(profile == nil)
+                VStack(spacing: 2) {
+                    Picker("比較", selection: Binding(get: { comparison.isB }, set: { next in
+                        guard comparison.isB != next, let current = profile else { return }
+                        profile = comparison.switchSide(current: current)
+                    })) {
+                        Text("A").tag(false)
+                        Text("B").tag(true)
+                    }.pickerStyle(.segmented).frame(width: 174)
+                    Text(comparison.alternate == nil ? LocalizedStringKey("初回はAをBにコピー") :
+                            LocalizedStringKey("AとBを切り替えて試聴"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }.disabled(profile == nil)
             }.controlSize(.small).padding(.horizontal, 20).frame(height: 54)
-            .background(Color.white.opacity(0.045))
+            .background(Color.primary.opacity(0.045))
             let plot = EQPlot(profile: value, rate: rate)
             ZStack {
                 if let processor {
@@ -63,7 +100,8 @@ struct ManualEQEditor: View {
             }
             .frame(height: graphHeight)
             .background(Color(red: 0.047, green: 0.059, blue: 0.076))
-            .opacity(profile == nil ? 0.55 : 1)
+            .environment(\.colorScheme, .dark)
+            .overlay(Color.black.opacity(profile == nil ? 0.2 : 0).allowsHitTesting(false))
             .help("ダブルクリックで追加、ドラッグで調整、点の上でスクロールしてQを変更")
             HStack(spacing: 0) {
                 ScrollViewReader { reader in
@@ -71,7 +109,7 @@ struct ManualEQEditor: View {
                         HStack(spacing: 0) {
                             ForEach(value.filters.indices, id: \.self) { i in
                                 let band = value.filters[i]
-                                let tint = EQPlot.tint(i)
+                                let tint = controlTint(i)
                                 Button { selection = i } label: {
                                     HStack(spacing: 8) {
                                         Text(String(i + 1)).font(.caption.bold())
@@ -96,10 +134,19 @@ struct ManualEQEditor: View {
                         }
                     }.onChange(of: index) { _, next in reader.scrollTo(next) }
                 }
+                if isActive && comparison.history.canUndo {
+                    Button("削除を取り消す", systemImage: "arrow.uturn.backward") {
+                        guard var current = profile,
+                              let restored = comparison.history.undo(in: &current.filters) else { return }
+                        profile = current
+                        selection = restored
+                    }
+                    .buttonStyle(.borderless).keyboardShortcut("z", modifiers: .command)
+                }
                 Button("バンド追加", systemImage: "plus") {
                     requestBand(.init(type: .peaking, frequency: 1000, gainDB: 0, q: 1))
                 }.buttonStyle(.borderless).padding(.horizontal, 16)
-            }.disabled(profile == nil).frame(height: 38).background(.white.opacity(0.04))
+            }.disabled(profile == nil).frame(height: 38).background(Color.primary.opacity(0.04))
             Divider()
             HStack {
                 if !value.filters.isEmpty {
@@ -110,9 +157,10 @@ struct ManualEQEditor: View {
                     }, set: { updated in
                         guard value.filters.indices.contains(i) else { return }
                         profile?.filters[i] = updated
-                    }), upper: plot.upper, tint: EQPlot.tint(i)) {
-                        guard value.filters.indices.contains(i) else { return }
-                        profile?.filters.remove(at: i)
+                    }), upper: plot.upper, tint: controlTint(i)) {
+                        guard var current = profile, current.filters.indices.contains(i) else { return }
+                        comparison.history.delete(at: i, from: &current.filters)
+                        profile = current
                         selection = max(0, i - 1)
                     }
                 } else {
@@ -128,6 +176,11 @@ struct ManualEQEditor: View {
             Button("追加", action: append)
             Button("キャンセル", role: .cancel) {}
         } message: { Text("バンドを追加すると音が途切れる可能性があります。") }
+    }
+
+    private func controlTint(_ index: Int) -> Color {
+        let tint = EQPlot.tint(index)
+        return scheme == .light ? tint.mix(with: .black, by: 0.4) : tint
     }
 
     private func append() {
@@ -170,7 +223,7 @@ private struct ManualBandRow: View {
     let remove: () -> Void
 
     var body: some View {
-        HStack(spacing: 24) {
+        HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 10) {
                 Toggle("有効", isOn: Binding(get: { band.disabled != true }, set: { band.disabled = !$0 }))
                     .toggleStyle(.switch).tint(tint)

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct PluginChainView: View {
     @Binding var slots: [PluginSlot]
+    @State private var history = DeletionHistory<PluginSlot>()
     @State private var catalog = PluginDescriptor.catalog
     @State private var query = ""
     @State private var busy = false
@@ -14,7 +15,7 @@ struct PluginChainView: View {
                     Text("エフェクト一覧").font(.headline)
                     Spacer()
                     if busy { ProgressView().controlSize(.small) }
-                    Button("スキャン") { scan() }.disabled(busy)
+                    if !catalog.isEmpty { Button("スキャン") { scan() }.disabled(busy) }
                 }
                 if UserDefaults.standard.stringArray(forKey: PluginHost.quarantineKey)?.isEmpty == false {
                     Button("隔離を解除して再試行") { scan(retry: true) }.disabled(busy)
@@ -23,6 +24,8 @@ struct PluginChainView: View {
                     Text(message).font(.caption).textSelection(.enabled)
                 }
                 if catalog.isEmpty {
+                    Button("エフェクトをスキャン", systemImage: "magnifyingglass") { scan() }
+                        .buttonStyle(.borderedProminent).disabled(busy)
                     Text("スキャンして利用可能なエフェクトを探します。")
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 } else {
@@ -48,12 +51,24 @@ struct PluginChainView: View {
             }.frame(width: 258, alignment: .leading)
             Divider()
             VStack(alignment: .leading, spacing: 12) {
-                Text("処理順").font(.headline).frame(height: 24)
+                HStack {
+                    Text("処理順").font(.headline)
+                    Spacer()
+                    if history.canUndo {
+                        Button("削除を取り消す", systemImage: "arrow.uturn.backward") {
+                            history.undo(in: &slots)
+                        }.keyboardShortcut("z", modifiers: .command).disabled(busy)
+                    }
+                }.frame(height: 24)
                 Divider()
                 if slots.isEmpty {
                     VStack(spacing: 10) {
                         Image(systemName: "waveform.path").font(.largeTitle)
-                        Text("左の一覧からエフェクトを追加してください。")
+                        if catalog.isEmpty {
+                            Text("スキャン後、一覧からエフェクトを追加できます。")
+                        } else {
+                            Text("左の一覧からエフェクトを追加してください。")
+                        }
                         Text("追加したエフェクトは上から順に処理されます。").font(.caption)
                     }.foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 240)
                 }
@@ -93,7 +108,9 @@ struct PluginChainView: View {
                 .labelStyle(.iconOnly).disabled(index == 0)
             Button("下へ", systemImage: "arrow.down") { slots.swapAt(index, index + 1) }
                 .labelStyle(.iconOnly).disabled(index + 1 == slots.count)
-            Button("削除", systemImage: "trash", role: .destructive) { slots.remove(at: index) }
+            Button("削除", systemImage: "trash", role: .destructive) {
+                history.delete(at: index, from: &slots)
+            }
                 .labelStyle(.iconOnly)
         }.disabled(busy)
     }
