@@ -8,6 +8,7 @@ struct AppRow: View {
     let volume: Float  // Linear gain 0-1 (boost applied separately)
     let meter: MeterSource?
     let devices: [AudioDevice]
+    let allConnectedDevices: [AudioDevice]
     let deviceIconOverrides: [String: String]
     let knownDeviceNames: [String: String]
     let selectedDeviceUID: String  // For single mode
@@ -45,6 +46,7 @@ struct AppRow: View {
         app: AudioApp,
         volume: Float,
         devices: [AudioDevice],
+        allConnectedDevices: [AudioDevice] = [],
         deviceIconOverrides: [String: String] = [:],
         knownDeviceNames: [String: String] = [:],
         selectedDeviceUID: String,
@@ -80,6 +82,7 @@ struct AppRow: View {
         self.volume = volume
         self.meter = meter
         self.devices = devices
+        self.allConnectedDevices = allConnectedDevices
         self.deviceIconOverrides = deviceIconOverrides
         self.knownDeviceNames = knownDeviceNames
         self.selectedDeviceUID = selectedDeviceUID
@@ -142,6 +145,7 @@ struct AppRow: View {
                     volume: volume,
                     isMuted: isMutedExternal,
                     devices: devices,
+                    allConnectedDevices: allConnectedDevices,
                     deviceIconOverrides: deviceIconOverrides,
                     knownDeviceNames: knownDeviceNames,
                     selectedDeviceUID: selectedDeviceUID,

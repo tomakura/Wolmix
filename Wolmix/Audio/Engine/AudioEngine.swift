@@ -1780,8 +1780,8 @@ final class AudioEngine {
 
     private func showReconnectNotification(deviceName: String, affectedApps: [AudioApp]) {
         let content = UNMutableNotificationContent()
-        content.title = "オーディオ機器の再接続"
-        content.body = "「\(deviceName)」が再接続されました。対象アプリは\(affectedApps.count)件です。"
+        content.title = String(localized: "オーディオ機器の再接続")
+        content.body = String(localized: "「\(deviceName)」が再接続されました。対象アプリは\(affectedApps.count)件です。")
         content.sound = nil
 
         let request = UNNotificationRequest(
@@ -1799,8 +1799,8 @@ final class AudioEngine {
 
     private func showDisconnectNotification(deviceName: String, affectedApps: [AudioApp]) {
         let content = UNMutableNotificationContent()
-        content.title = "オーディオ機器の切断"
-        content.body = "「\(deviceName)」が切断されました。対象アプリは\(affectedApps.count)件です。"
+        content.title = String(localized: "オーディオ機器の切断")
+        content.body = String(localized: "「\(deviceName)」が切断されました。対象アプリは\(affectedApps.count)件です。")
 
         let request = UNNotificationRequest(
             identifier: "device-disconnect-\(deviceName)",

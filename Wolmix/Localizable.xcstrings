@@ -5638,7 +5638,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%@” disconnected. Apps affected: %lld."
+            "value": "\"%@\" disconnected (%lld affected app(s))."
           }
         },
         "ja": {
@@ -7277,6 +7277,182 @@
           "stringUnit": {
             "state": "translated",
             "value": "ヘッドホン補正（AutoEQ）を設定"
+          }
+        }
+      }
+    },
+    "不明なデバイス": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown device"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不明なデバイス"
+          }
+        }
+      }
+    },
+    "%@、消音中、音量%lld%%": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, muted, volume at %lld percent"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@、消音中、音量%lld%%"
+          }
+        }
+      }
+    },
+    "%@、音量%lld%%": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, volume %lld percent"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@、音量%lld%%"
+          }
+        }
+      }
+    },
+    "オーディオ機器の再接続": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio Device Reconnected"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オーディオ機器の再接続"
+          }
+        }
+      }
+    },
+    "「%@」が再接続されました。対象アプリは%lld件です。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"%@\" reconnected (%lld affected app(s))."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」が再接続されました。対象アプリは%lld件です。"
+          }
+        }
+      }
+    },
+    "オーディオ機器の切断": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio Device Disconnected"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オーディオ機器の切断"
+          }
+        }
+      }
+    },
+    "%@：出力先が未選択のため無音です": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: Silenced — no output selected"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：出力先が未選択のため無音です"
+          }
+        }
+      }
+    },
+    "%@：%@（未接続・無音で待機中）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: %@ (Disconnected — silenced)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：%@（未接続・無音で待機中）"
+          }
+        }
+      }
+    },
+    "%@：出力を切り替え中…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: Switching output…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：出力を切り替え中…"
+          }
+        }
+      }
+    },
+    "%@：%@が未接続のため%@で代替再生中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: Playing on %@ (%@ disconnected)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：%@が未接続のため%@で代替再生中"
+          }
+        }
+      }
+    },
+    "%@：%@（未接続）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: %@ (Disconnected)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：%@（未接続）"
           }
         }
       }

@@ -767,6 +767,8 @@ struct MenuBarPopupView: View {
             let profile = editing.flatMap { book.selected[$0] }
             let live = audioEngine.liveOutputUIDs(for: app)
             let routed = live.contains(editing ?? "")
+            let mode = audioEngine.getDeviceSelectionMode(for: app)
+            let selectedUIDs = audioEngine.getSelectedDeviceUIDs(for: app)
             let isWaiting = audioEngine.isSilencedWaitingForOutput(for: app)
             let missingUIDs = audioEngine.missingFixedOutputUIDs(for: app.persistenceIdentifier)
             let canEdit = {
@@ -774,20 +776,62 @@ struct MenuBarPopupView: View {
                 return editing == current.current && editing.flatMap { current.selected[$0] } == profile
             }
             if isWaiting {
-                let missingName = missingUIDs.first.flatMap { audioEngine.displayName(forDeviceUID: $0) }
+                if mode == .multi && selectedUIDs.isEmpty {
+                    HStack(spacing: 6) {
+                        Label("\(app.name)：出力先が未選択のため無音です", systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                            .lineLimit(1)
+                        Spacer()
+                        Button("既定出力に変更") {
+                            audioEngine.setDeviceSelectionMode(for: app, to: .single)
+                            audioEngine.setDevice(for: app, deviceUID: nil)
+                        }
+                        .controlSize(.mini)
+                    }
+                    .font(.caption)
+                    .padding(.top, 4)
+                } else if let missingUID = missingUIDs.first {
+                    let missingName = audioEngine.displayName(forDeviceUID: missingUID)
+                        ?? String(localized: "指定した出力")
+                    HStack(spacing: 6) {
+                        Label("\(app.name)：\(missingName)（未接続・無音で待機中）", systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                            .lineLimit(1)
+                        Spacer()
+                        Button("既定出力に変更") {
+                            if mode == .multi {
+                                audioEngine.setDeviceSelectionMode(for: app, to: .single)
+                            }
+                            audioEngine.setDevice(for: app, deviceUID: nil)
+                        }
+                        .controlSize(.mini)
+                    }
+                    .font(.caption)
+                    .padding(.top, 4)
+                } else {
+                    HStack(spacing: 6) {
+                        Text("\(app.name)：出力を切り替え中…")
+                            .lineLimit(1)
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 4)
+                }
+            } else if let missingUID = missingUIDs.first, let fallbackUID = live.first {
+                let missingName = audioEngine.displayName(forDeviceUID: missingUID)
                     ?? String(localized: "指定した出力")
+                let fallbackName = audioEngine.displayName(forDeviceUID: fallbackUID) ?? fallbackUID
                 HStack(spacing: 6) {
-                    Label("\(missingName)（未接続・無音で待機中）", systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                    Label("\(app.name)：\(missingName)が未接続のため\(fallbackName)で代替再生中", systemImage: "arrow.triangle.branch")
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                     Spacer()
-                    Button("既定出力で再生") {
-                        if audioEngine.getDeviceSelectionMode(for: app) == .multi {
-                            audioEngine.setDeviceSelectionMode(for: app, to: .single)
+                    if fallbackUID != editing {
+                        Button("\(fallbackName)を編集") {
+                            audioEngine.activateMix(fallbackUID)
                         }
-                        audioEngine.setDevice(for: app, deviceUID: nil)
+                        .controlSize(.mini)
                     }
-                    .controlSize(.mini)
                 }
                 .font(.caption)
                 .padding(.top, 4)
@@ -818,6 +862,7 @@ struct MenuBarPopupView: View {
                 app: app,
                 volume: audioEngine.getVolume(for: app),
                 devices: sortedDevices,
+                allConnectedDevices: audioEngine.outputDevices,
                 deviceIconOverrides: audioEngine.settingsManager.deviceIconOverrides,
                 knownDeviceNames: audioEngine.settingsManager.settings.knownDeviceNames,
                 selectedDeviceUID: deviceUID,
@@ -923,7 +968,7 @@ struct MenuBarPopupView: View {
             let missingName = missingUIDs.first.flatMap { audioEngine.displayName(forDeviceUID: $0) }
                 ?? String(localized: "指定した出力")
             HStack(spacing: 6) {
-                Label("\(missingName)（未接続）", systemImage: "exclamationmark.triangle.fill")
+                Label("\(info.displayName)：\(missingName)（未接続）", systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
                     .lineLimit(1)
                 Spacer()
@@ -961,6 +1006,7 @@ struct MenuBarPopupView: View {
             icon: displayableApp.icon,
             volume: audioEngine.getVolumeForInactive(identifier: identifier),
             devices: sortedDevices,
+            allConnectedDevices: audioEngine.outputDevices,
             deviceIconOverrides: audioEngine.settingsManager.deviceIconOverrides,
             knownDeviceNames: audioEngine.settingsManager.settings.knownDeviceNames,
             selectedDeviceUID: selectedUID,

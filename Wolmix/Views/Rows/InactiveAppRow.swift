@@ -12,6 +12,7 @@ struct InactiveAppRow: View {
     let icon: NSImage
     let volume: Float  // Linear gain 0-1 (boost applied separately)
     let devices: [AudioDevice]
+    let allConnectedDevices: [AudioDevice]
     let deviceIconOverrides: [String: String]
     let knownDeviceNames: [String: String]
     let selectedDeviceUID: String?
@@ -48,6 +49,7 @@ struct InactiveAppRow: View {
         icon: NSImage,
         volume: Float,
         devices: [AudioDevice],
+        allConnectedDevices: [AudioDevice] = [],
         deviceIconOverrides: [String: String] = [:],
         knownDeviceNames: [String: String] = [:],
         selectedDeviceUID: String?,
@@ -81,6 +83,7 @@ struct InactiveAppRow: View {
         self.icon = icon
         self.volume = volume
         self.devices = devices
+        self.allConnectedDevices = allConnectedDevices
         self.deviceIconOverrides = deviceIconOverrides
         self.knownDeviceNames = knownDeviceNames
         self.selectedDeviceUID = selectedDeviceUID
@@ -129,6 +132,7 @@ struct InactiveAppRow: View {
                     volume: volume,
                     isMuted: isMuted,
                     devices: devices,
+                    allConnectedDevices: allConnectedDevices,
                     deviceIconOverrides: deviceIconOverrides,
                     knownDeviceNames: knownDeviceNames,
                     selectedDeviceUID: selectedDeviceUID ?? "",

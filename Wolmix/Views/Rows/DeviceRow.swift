@@ -169,8 +169,8 @@ struct DeviceRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             MuteButton(isMuted: isMuted || isSilent, levelFraction: sliderValue, action: onMuteToggle)
-                .disabled(isSilent)
-                .help(isSilent ? Text("スライダで音量を上げてください") : (isMuted ? Text("Unmute") : Text("Mute")))
+                .disabled(!isMuted && isSilent)
+                .help(!isMuted && isSilent ? Text("スライダで音量を上げてください") : (isMuted ? Text("Unmute") : Text("Mute")))
 
             // Volume slider (Liquid Glass)
             LiquidGlassSlider(

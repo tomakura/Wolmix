@@ -71,21 +71,46 @@ struct AppRowControlsTests {
         #expect(multi.outputName.contains(String(localized: "USB DAC（未接続）")))
     }
 
+    @Test("非表示の接続済み機器は未接続と誤表示しない")
+    func hiddenConnectedDeviceIsNotMislabeledDisconnected() {
+        let hidden = AudioDevice(id: 3, uid: "hidden-dac", name: "Hidden DAC", icon: nil, supportsAutoEQ: false)
+        let row = controls(
+            follows: false,
+            selectedUID: "hidden-dac",
+            extraConnected: [hidden]
+        )
+        #expect(row.outputName == "Hidden DAC")
+    }
+
+    @Test("移動量0や慣性スクロールでは値が変化せず、消音解除などの副作用を起こさない")
+    func zeroDeltaAndMomentumScrollProduceNoChange() {
+        var next = 0.4
+        ScrollWheelStep.apply(deltaY: 0, hasPreciseDeltas: true, isDirectionInverted: false,
+                              isMomentumTail: false, value: &next, sensitivity: 0.005, in: 0...1)
+        #expect(next == 0.4)
+        ScrollWheelStep.apply(deltaY: 12, hasPreciseDeltas: true, isDirectionInverted: false,
+                              isMomentumTail: true, value: &next, sensitivity: 0.005, in: 0...1)
+        #expect(next == 0.4)
+    }
+
     private func controls(
         volume: Float = 0, muted: Bool = false, follows: Bool = true,
         selectedUID: String = "b",
         mode: DeviceSelectionMode = .single, selected: Set<String> = [],
         knownNames: [String: String] = [:],
+        extraConnected: [AudioDevice] = [],
         onVolumeChange: @escaping (Float) -> Void = { _ in Issue.record("音量の変更を検出") },
         onMuteChange: @escaping (Bool) -> Void = { _ in },
         onDevicesSelected: @escaping (Set<String>) -> Void = { _ in }
     ) -> AppRowControls {
-        AppRowControls(
+        let visible = [
+            AudioDevice(id: 1, uid: "a", name: "内蔵", icon: nil, supportsAutoEQ: false),
+            AudioDevice(id: 2, uid: "b", name: "外部", icon: nil, supportsAutoEQ: false)
+        ]
+        return AppRowControls(
             appName: "Music", isInactive: false, volume: volume, isMuted: muted,
-            devices: [
-                AudioDevice(id: 1, uid: "a", name: "内蔵", icon: nil, supportsAutoEQ: false),
-                AudioDevice(id: 2, uid: "b", name: "外部", icon: nil, supportsAutoEQ: false)
-            ],
+            devices: visible,
+            allConnectedDevices: visible + extraConnected,
             knownDeviceNames: knownNames,
             selectedDeviceUID: selectedUID, selectedDeviceUIDs: selected, isFollowingDefault: follows,
             defaultDeviceUID: "a", deviceSelectionMode: mode, boost: .x1, isEQExpanded: false,

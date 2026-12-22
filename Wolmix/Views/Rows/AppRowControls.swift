@@ -9,6 +9,9 @@ struct AppRowControls: View {
     let volume: Float
     let isMuted: Bool
     let devices: [AudioDevice]
+    /// Full list of currently connected output devices (including hidden devices) used for
+    /// connection-status checks so hidden connected devices are never mislabeled as disconnected.
+    var allConnectedDevices: [AudioDevice] = []
     var deviceIconOverrides: [String: String] = [:]
     var knownDeviceNames: [String: String] = [:]
     let selectedDeviceUID: String
@@ -89,12 +92,17 @@ struct AppRowControls: View {
         is10BandEQActive || isParametricEQActive
     }
 
+    private var connectedDevices: [AudioDevice] {
+        allConnectedDevices.isEmpty ? devices : allConnectedDevices
+    }
+
     private var isDisconnectedFixed: Bool {
+        let connected = connectedDevices
         switch deviceSelectionMode {
         case .single:
-            return !isFollowingDefault && !selectedDeviceUID.isEmpty && !devices.contains { $0.uid == selectedDeviceUID }
+            return !isFollowingDefault && !selectedDeviceUID.isEmpty && !connected.contains { $0.uid == selectedDeviceUID }
         case .multi:
-            return selectedDeviceUIDs.isEmpty || selectedDeviceUIDs.contains { uid in !devices.contains { $0.uid == uid } }
+            return selectedDeviceUIDs.isEmpty || selectedDeviceUIDs.contains { uid in !connected.contains { $0.uid == uid } }
         }
     }
 
@@ -109,7 +117,7 @@ struct AppRowControls: View {
     }
 
     var body: some View {
-        HStack(spacing: DesignTokens.Spacing.sm) {
+        HStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 4) {
                     Text(appName)
@@ -160,7 +168,7 @@ struct AppRowControls: View {
                 }
                 .pickerStyle(.inline)
             } label: {
-                menuLabel("\(Int(boost.rawValue))×", highlighted: boost.isBoosted, width: 34)
+                menuLabel("\(Int(boost.rawValue))×", highlighted: boost.isBoosted, width: 36)
             }
             .accessibilityLabel("\(appName)の音量ブースト")
             .accessibilityValue("\(Int(boost.rawValue))倍")
@@ -183,7 +191,7 @@ struct AppRowControls: View {
                     }
                 }
             } label: {
-                menuLabel("EQ", highlighted: isEQExpanded || isEQActive, showDot: isEQActive, width: 42)
+                menuLabel("EQ", highlighted: isEQExpanded || isEQActive, showDot: isEQActive, width: 48)
             }
             .accessibilityLabel("\(appName)のイコライザー")
             .accessibilityValue(isEQActive ? "有効" : "オフ")
@@ -194,29 +202,35 @@ struct AppRowControls: View {
         .buttonStyle(.plain)
     }
 
-    private func menuLabel(_ title: String, highlighted: Bool, showDot: Bool = false, width: CGFloat = 34) -> some View {
-        HStack(spacing: 3) {
+    private func menuLabel(_ title: String, highlighted: Bool, showDot: Bool = false, width: CGFloat = 36) -> some View {
+        HStack(spacing: 2.5) {
             if showDot {
                 Circle()
                     .fill(DesignTokens.Colors.accentPrimary)
-                    .frame(width: 5, height: 5)
+                    .frame(width: 5.5, height: 5.5)
             }
-            Text(title).font(.system(size: 11, weight: .medium))
+            Text(title).font(.system(size: 11, weight: highlighted ? .semibold : .medium)).fixedSize()
             Image(systemName: "chevron.down").font(.system(size: 8))
         }
-        .foregroundStyle(highlighted ? DesignTokens.Colors.accentPrimary : DesignTokens.Colors.textPrimary)
+        .foregroundStyle(DesignTokens.Colors.textPrimary)
+        .padding(.horizontal, 4)
         .frame(width: width, height: 22, alignment: .trailing)
+        .background(
+            RoundedRectangle(cornerRadius: 5)
+                .fill(highlighted ? DesignTokens.Colors.accentPrimary.opacity(0.22) : .clear)
+        )
         .contentShape(Rectangle())
     }
 
     var outputName: String {
+        let connected = connectedDevices
         switch deviceSelectionMode {
         case .single:
             if isFollowingDefault {
-                return devices.first { $0.uid == defaultDeviceUID }?.name ?? String(localized: "未接続")
+                return connected.first { $0.uid == defaultDeviceUID }?.name ?? String(localized: "未接続")
             }
-            if let connected = devices.first(where: { $0.uid == selectedDeviceUID }) {
-                return connected.name
+            if let device = connected.first(where: { $0.uid == selectedDeviceUID }) {
+                return device.name
             }
             if let remembered = knownDeviceNames[selectedDeviceUID] {
                 return String(localized: "\(remembered)（未接続）")
@@ -224,8 +238,8 @@ struct AppRowControls: View {
             return String(localized: "未接続")
         case .multi:
             guard !selectedDeviceUIDs.isEmpty else { return String(localized: "未選択（消音）") }
-            var names = devices.filter { selectedDeviceUIDs.contains($0.uid) }.map(\.name)
-            let connectedUIDs = Set(devices.map(\.uid))
+            var names = connected.filter { selectedDeviceUIDs.contains($0.uid) }.map(\.name)
+            let connectedUIDs = Set(connected.map(\.uid))
             let missingUIDs = selectedDeviceUIDs.subtracting(connectedUIDs).sorted()
             var unnamedMissing = 0
             for uid in missingUIDs {
@@ -244,7 +258,9 @@ struct AppRowControls: View {
         let name = outputName
         let follows = deviceSelectionMode == .single && isFollowingDefault
         let detail = follows ? String(localized: "システム既定（\(name)）") : name
-        let connectedUIDs = Set(devices.map(\.uid))
+        let connected = connectedDevices
+        let connectedUIDs = Set(connected.map(\.uid))
+        let visibleUIDs = Set(devices.map(\.uid))
         return Menu {
             Picker("出力モード", selection: Binding(get: { deviceSelectionMode }, set: onDeviceModeChange)) {
                 Text("単一出力").tag(DeviceSelectionMode.single)
@@ -253,15 +269,19 @@ struct AppRowControls: View {
             .pickerStyle(.inline)
             Divider()
             if deviceSelectionMode == .single {
-                let systemName = devices.first { $0.uid == defaultDeviceUID }?.name ?? String(localized: "未接続")
+                let systemName = connected.first { $0.uid == defaultDeviceUID }?.name ?? String(localized: "未接続")
                 Toggle("システム既定（\(systemName)）", isOn: Binding(
                     get: { follows }, set: { _ in onSelectFollowDefault() }
                 ))
-                if !follows && !selectedDeviceUID.isEmpty && !connectedUIDs.contains(selectedDeviceUID) {
-                    let missingLabel = knownDeviceNames[selectedDeviceUID].map { String(localized: "\($0)（未接続）") }
-                        ?? String(localized: "未接続の機器")
-                    Toggle(missingLabel, isOn: .constant(true))
-                        .disabled(true)
+                if !follows && !selectedDeviceUID.isEmpty && !visibleUIDs.contains(selectedDeviceUID) {
+                    if let hiddenConnected = connected.first(where: { $0.uid == selectedDeviceUID }) {
+                        Toggle(hiddenConnected.name, isOn: selection(for: hiddenConnected.uid))
+                    } else {
+                        let missingLabel = knownDeviceNames[selectedDeviceUID].map { String(localized: "\($0)（未接続）") }
+                            ?? String(localized: "未接続の機器")
+                        Toggle(missingLabel, isOn: .constant(true))
+                            .disabled(true)
+                    }
                 }
             }
             ForEach(devices, id: \.uid) { device in
@@ -282,6 +302,12 @@ struct AppRowControls: View {
                 }
             }
             if deviceSelectionMode == .multi {
+                let hiddenConnectedSelected = connected.filter {
+                    selectedDeviceUIDs.contains($0.uid) && !visibleUIDs.contains($0.uid)
+                }
+                ForEach(hiddenConnectedSelected, id: \.uid) { device in
+                    Toggle(device.name, isOn: selection(for: device.uid))
+                }
                 let missingUIDs = selectedDeviceUIDs.subtracting(connectedUIDs).sorted()
                 ForEach(missingUIDs, id: \.self) { uid in
                     let missingLabel = knownDeviceNames[uid].map { String(localized: "\($0)（未接続）") }
@@ -292,7 +318,7 @@ struct AppRowControls: View {
         } label: {
             HStack(spacing: 3) {
                 Image(systemName: "arrow.turn.down.right").font(.system(size: 8.5, weight: .medium))
-                Text(name).lineLimit(1).truncationMode(.middle)
+                Text(name).lineLimit(1).truncationMode(.tail)
                 Image(systemName: "chevron.down").font(.system(size: 8))
             }
             .font(.system(size: 11))
