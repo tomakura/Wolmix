@@ -224,6 +224,20 @@ struct AudioEngineTapInitialStateTests {
 
     // MARK: Single-knob derivation
 
+    @Test("EQ changes made before the app has an output survive the first connection")
+    func eqWhileWaitingForOutput() throws {
+        let fix = makeFixture()
+        let custom = EQSettings(bandGains: [2, 1, 0, 0, 0, 0, 0, 0, 0, 0], isEnabled: true)
+        fix.engine.setEQSettings(custom, for: fix.app)
+        #expect(fix.engine.getEQSettings(for: fix.app) == custom)
+        #expect(fix.engine.liveOutputUIDs(for: fix.app).isEmpty)
+        fix.engine.setDevice(for: fix.app, deviceUID: fix.device.uid)
+        let snap = try #require(capturedInitial(fix))
+        #expect(snap.eqSettings == custom)
+        // The recording double has no HAL bus, so it must not look connected.
+        #expect(fix.engine.liveOutputUIDs(for: fix.app).isEmpty)
+    }
+
     @Test("EQ settings persisted for this app land in TapInitialState.eqSettings")
     func eqSettingsAreCarried() throws {
         let fix = makeFixture()

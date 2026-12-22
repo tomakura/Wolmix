@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import Wolmix
 
@@ -43,5 +44,42 @@ struct EditorDeletionTests {
         #expect(slots[1] == second)
         #expect(slots[2].bypassed)
         #expect(!history.canUndo)
+    }
+
+    @Test func sessionPreservesComparisonAndUndoAcrossSwitchesAndPurgesDeletedProfiles() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = SettingsManager(directory: dir)
+        #expect(store.selectMix("speaker"))
+        let p1 = try #require(store.mixBook.selected["speaker"])
+        let p2 = try #require(store.duplicateMix("Studio"))
+        let scopeA = MixEditorSession.Scope(uid: "speaker", profileID: p1, appKey: "")
+        let scopeB = MixEditorSession.Scope(uid: "speaker", profileID: p2, appKey: "music")
+
+        // Record A/B comparison & EQ deletion undo & plugin deletion undo on scopeA and scopeB
+        var eqA = AutoEQProfile.manualDefault
+        eqA.filters = [AutoEQFilter(type: .peaking, frequency: 400, gainDB: -3, q: 1)]
+        let compA = store.editorSession.comparisonBinding(for: scopeA)
+        _ = compA.wrappedValue.switchSide(current: eqA)
+        compA.wrappedValue.history.delete(at: 0, from: &eqA.filters)
+
+        var plugins = [PluginSlot(format: "AU", identifier: "id", name: "Comp")]
+        let fxB = store.editorSession.pluginHistoryBinding(for: scopeB)
+        fxB.wrappedValue.delete(at: 0, from: &plugins)
+
+        // Switching away and reading again preserves both scopes intact.
+        #expect(store.editorSession.comparisonBinding(for: scopeA).wrappedValue.isB)
+        #expect(store.editorSession.comparisonBinding(for: scopeA).wrappedValue.history.canUndo)
+        #expect(store.editorSession.pluginHistoryBinding(for: scopeB).wrappedValue.canUndo)
+
+        // Removing inactive profile p2 purges scopeB without touching scopeA.
+        #expect(store.removeInactiveMix(p2))
+        #expect(!store.editorSession.pluginHistoryBinding(for: scopeB).wrappedValue.canUndo)
+        #expect(store.editorSession.comparisonBinding(for: scopeA).wrappedValue.isB)
+
+        // Full reset purges everything.
+        store.resetAllSettings()
+        #expect(!store.editorSession.comparisonBinding(for: scopeA).wrappedValue.isB)
+        #expect(!store.editorSession.comparisonBinding(for: scopeA).wrappedValue.history.canUndo)
     }
 }

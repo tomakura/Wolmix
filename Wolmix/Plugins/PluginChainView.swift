@@ -2,7 +2,7 @@ import SwiftUI
 
 struct PluginChainView: View {
     @Binding var slots: [PluginSlot]
-    @State private var history = DeletionHistory<PluginSlot>()
+    @Binding var history: DeletionHistory<PluginSlot>
     @State private var catalog = PluginDescriptor.catalog
     @State private var query = ""
     @State private var busy = false

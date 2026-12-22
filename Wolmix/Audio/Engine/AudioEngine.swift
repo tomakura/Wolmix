@@ -27,6 +27,7 @@ final class AudioEngine {
     }
     @ObservationIgnored let graph = MixGraph()
     private(set) var graphError: String?
+    private var activeOutputRoutes: [pid_t: [String]] = [:]
     private var loadingCorrections: [String: String] = [:]
 
     @ObservationIgnored private(set) var outputGenerations: [String: UInt64] = [:]
@@ -37,8 +38,19 @@ final class AudioEngine {
     }
 
     func refreshMixGraph() {
+        for device in outputDevices {
+            settingsManager.rememberDeviceName(device.name, for: device.uid)
+        }
         let controllers = taps.values.compactMap { $0 as? ProcessTapController }
         graphError = graph.synchronize(engine: self, taps: controllers)
+        // Publish only routes with an attached bus. Tap reconfiguration is asynchronous
+        // and the graph itself isn't observable.
+        var routes: [pid_t: [String]] = [:]
+        for (pid, tap) in taps {
+            let id = ObjectIdentifier(tap)
+            routes[pid] = tap.currentDeviceUIDs.filter { graph.destinations[$0]?.edges[id] != nil }
+        }
+        if routes != activeOutputRoutes { activeOutputRoutes = routes }
         for uid in graph.destinations.keys {
             guard let selection = settingsManager.getAutoEQSelection(for: uid), selection.isEnabled,
                   autoEQProfileManager.profile(for: selection.profileID) == nil,
@@ -676,6 +688,7 @@ final class AudioEngine {
         }
         taps.removeAll()
         graph.stop()
+        activeOutputRoutes.removeAll()
         logger.info("AudioEngine stopped")
     }
 
@@ -839,9 +852,8 @@ final class AudioEngine {
     /// Update EQ settings for an app
     func setEQSettings(_ settings: EQSettings, for app: AudioApp) {
         defer { refreshMixGraph() }
-        guard let tap = taps[app.id] else { return }
-        tap.updateEQSettings(settings)
         settingsManager.setEQSettings(settings, for: app.persistenceIdentifier)
+        taps[app.id]?.updateEQSettings(settings)
     }
 
     /// Get EQ settings for an app
@@ -1001,6 +1013,9 @@ final class AudioEngine {
             if let tap = taps[app.id] { applyTapOutputState(to: tap, for: app.id) }
         }
         if let deviceUID = deviceUID {
+            if let device = deviceMonitor.device(for: deviceUID) {
+                settingsManager.rememberDeviceName(device.name, for: deviceUID)
+            }
             // Explicit device selection - stop following default
             followsDefault.remove(app.id)
             // Defensive: re-persist routing even if in-memory state matches,
@@ -1059,14 +1074,54 @@ final class AudioEngine {
 
     /// Match MixGraph's live destinations, including fallback and disconnected routes.
     func liveOutputUIDs(for app: AudioApp) -> [String] {
-        guard let tap = taps[app.id] else { return [] }
-        return tap.currentDeviceUIDs.filter { uid in
-            !shouldSilence(app, on: [uid]) && deviceMonitor.device(for: uid) != nil
-        }
+        activeOutputRoutes[app.id] ?? []
     }
 
     func getDeviceUID(for app: AudioApp) -> String? {
         appDeviceRouting[app.id]
+    }
+
+    /// Returns the user-configured output device UID for single-output mode,
+    /// preserving a saved fixed output even while it is disconnected.
+    func configuredDeviceUID(for app: AudioApp) -> String? {
+        settingsManager.getDeviceRouting(for: app.persistenceIdentifier) ?? appDeviceRouting[app.id]
+    }
+
+    /// Returns true if the app is configured to follow the system default device.
+    /// Unlike `isFollowingDefault(for:)`, this remains false when a fixed output is
+    /// temporarily disconnected and its tap is parked on a live fallback clock.
+    func isConfiguredFollowingDefault(for app: AudioApp) -> Bool {
+        settingsManager.isFollowingDefault(for: app.persistenceIdentifier)
+    }
+
+    /// Returns true when the app has fixed output(s) and is currently silenced
+    /// waiting for them to reconnect (output fallback disabled).
+    func isSilencedWaitingForOutput(for app: AudioApp) -> Bool {
+        let outputs = taps[app.id]?.currentDeviceUIDs ?? liveOutputUIDs(for: app)
+        return shouldSilence(app, on: outputs)
+    }
+
+    /// Returns saved fixed output UIDs for an app that are currently unavailable.
+    func missingFixedOutputUIDs(for identifier: String) -> [String] {
+        if settingsManager.getDeviceSelectionMode(for: identifier) == .multi {
+            let selected = settingsManager.getSelectedDeviceUIDs(for: identifier) ?? []
+            return selected.filter { !isAvailableOutput($0) }.sorted()
+        }
+        guard let uid = settingsManager.getDeviceRouting(for: identifier),
+              !isAvailableOutput(uid) else { return [] }
+        return [uid]
+    }
+
+    /// Resolves a human-readable device name, falling back to last known name when disconnected.
+    func displayName(forDeviceUID uid: String) -> String? {
+        outputDevices.first { $0.uid == uid }?.name ?? settingsManager.knownDeviceName(for: uid)
+    }
+
+    /// Returns whether parametric EQ is currently active for the given app in the edited mix.
+    func isParametricEQActive(for identifier: String) -> Bool {
+        guard let uid = settingsManager.mixBook.current else { return false }
+        let mix = settingsManager.snapshot(for: uid)
+        return mix.appManual?[identifier] != nil && mix.disabledManualApps?.contains(identifier) != true
     }
 
     /// Returns true if the app follows system default device
@@ -1549,6 +1604,7 @@ final class AudioEngine {
 
     /// Called when device disappears - updates routing and switches taps immediately
     private func handleDeviceDisconnected(_ deviceUID: String, name deviceName: String) {
+        settingsManager.rememberDeviceName(deviceName, for: deviceUID)
         invalidateCorrection(for: deviceUID)
         if settingsManager.mixBook.current == deviceUID,
            let next = outputDevices.first(where: { $0.uid != deviceUID && $0.uid == deviceVolumeMonitor.defaultDeviceUID })
@@ -1590,6 +1646,7 @@ final class AudioEngine {
     }
 
     private func handleDeviceConnected(_ deviceUID: String, name deviceName: String) {
+        settingsManager.rememberDeviceName(deviceName, for: deviceUID)
         invalidateCorrection(for: deviceUID)
         // Register newly connected device in priority list
         settingsManager.ensureDeviceInPriority(deviceUID)

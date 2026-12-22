@@ -97,11 +97,11 @@ final class DDCController {
         ddcQueue.asyncAfter(deadline: .now() + .milliseconds(100), execute: item)
     }
 
-    /// Software mute: saves current volume, sets to 0.
+    /// Software mute: saves current volume (including 0 so unmuting from 0% never jumps), sets to 0.
     func mute(for deviceID: AudioDeviceID) {
         guard let uid = deviceUIDs[deviceID] else { return }
-        let currentVolume = cachedVolumes[deviceID] ?? 50
-        if currentVolume > 0 {
+        if !isMuted(for: deviceID) {
+            let currentVolume = cachedVolumes[deviceID] ?? 0
             settingsManager.setDDCSavedVolume(for: uid, to: currentVolume)
         }
         settingsManager.setDDCMuteState(for: uid, to: true)
@@ -110,12 +110,14 @@ final class DDCController {
         setVolume(for: deviceID, to: 0)
     }
 
-    /// Software unmute: restores saved volume.
+    /// Software unmute: restores saved volume, or stays at 0 if muted at 0%.
     func unmute(for deviceID: AudioDeviceID) {
         guard let uid = deviceUIDs[deviceID] else { return }
-        let savedVolume = settingsManager.getDDCSavedVolume(for: uid) ?? 50
+        let savedVolume = settingsManager.getDDCSavedVolume(for: uid) ?? 0
         settingsManager.setDDCMuteState(for: uid, to: false)
-        setVolume(for: deviceID, to: savedVolume)
+        if (cachedVolumes[deviceID] ?? 0) == 0 {
+            setVolume(for: deviceID, to: savedVolume)
+        }
     }
 
     /// Returns software mute state.

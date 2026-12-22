@@ -40,9 +40,15 @@ struct WolmixProfileTests {
         store.setVolume(for: "chrome", to: 0.7)
         store.setDeviceRouting(for: "pinned", deviceUID: "usb")
         store.setVolume(for: "pinned", to: 0.3)
+        store.setMute(for: "pinned", to: true)
+        store.setBoost(for: "chrome", to: .x4)
         #expect(store.selectMix("usb"))
-        #expect(store.getVolume(for: "chrome") == nil)
-        #expect(store.getVolume(for: "pinned") == nil)
+        // First-time output safely inherits volume and mute, never boost or EQ.
+        #expect(store.getVolume(for: "chrome") == 0.7)
+        #expect(store.getVolume(for: "pinned") == 0.3)
+        #expect(store.getMute(for: "pinned") == true)
+        #expect(store.getBoost(for: "chrome") == nil)
+        #expect(store.recentlyInitializedMixUID == "usb")
         #expect(store.snapshot(for: "builtin").volumes["pinned"] == 0.3)
         #expect(store.getDeviceRouting(for: "pinned") == "usb")
         store.setVolume(for: "chrome", to: 0.4)
@@ -55,8 +61,58 @@ struct WolmixProfileTests {
         #expect(restored.getVolume(for: "chrome") == 0.6)
         #expect(restored.selectMix("builtin"))
         #expect(restored.getVolume(for: "chrome") == 0.7)
+        #expect(restored.getBoost(for: "chrome") == .x4)
         #expect(restored.selectMix("usb", id: first))
         #expect(restored.getVolume(for: "chrome") == 0.4)
+    }
+
+    @Test func firstTimeOutputSafetyBeforeAndAfterSelect() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = SettingsManager(directory: dir)
+        #expect(store.selectMix("speaker"))
+        let speakerID = try #require(store.mixBook.selected["speaker"])
+        store.setVolume(for: "music", to: 0.25)
+        store.setMute(for: "call", to: true)
+        store.setBoost(for: "music", to: .x3)
+        store.setEQSettings(EQSettings(bandGains: [4, 0, 0, 0, 0, 0, 0, 0, 0, 0], isEnabled: true), for: "music")
+        store.editMix("speaker", id: speakerID) {
+            $0.outputGainDB = -9
+            $0.outputMuted = true
+            $0.manual = .manualDefault
+            $0.manualEnabled = true
+        }
+        // Reading snapshot before selectMix must also carry safe volume/mute and omit boost/EQ/gain.
+        let preview = store.snapshot(for: "headphones")
+        #expect(preview.volumes["music"] == 0.25)
+        #expect(preview.mutes["call"] == true)
+        #expect(preview.boosts.isEmpty)
+        #expect(preview.curves.isEmpty)
+        #expect(preview.outputGainDB == nil)
+        #expect(preview.outputMuted == nil)
+        #expect(!preview.manualEnabled)
+
+        // Switching creates an independent profile seeded safely, without mutating speaker.
+        #expect(store.selectMix("headphones"))
+        #expect(store.recentlyInitializedMixUID == "headphones")
+        #expect(store.getVolume(for: "music") == 0.25)
+        #expect(store.getMute(for: "call") == true)
+        #expect(store.getBoost(for: "music") == nil)
+        #expect(store.settings.appEQSettings["music"] == nil)
+        #expect(store.getEQSettings(for: "music") == EQSettings())
+        #expect(store.liveMix.outputGainDB == nil)
+        #expect(store.liveMix.outputMuted == nil)
+
+        store.dismissRecentlyInitializedMixNotice()
+        #expect(store.recentlyInitializedMixUID == nil)
+
+        // Editing headphones never alters speaker, and returning to existing speaker does not re-notify.
+        store.setVolume(for: "music", to: 0.5)
+        #expect(store.selectMix("speaker"))
+        #expect(store.recentlyInitializedMixUID == nil)
+        #expect(store.getVolume(for: "music") == 0.25)
+        #expect(store.getBoost(for: "music") == .x3)
+        #expect(store.liveMix.outputGainDB == -9)
     }
 
     @Test func manageAndTransferProfiles() throws {

@@ -91,4 +91,58 @@ struct DeviceVolumeChangeTests {
         #expect(toggles == 1)
         #expect(level == DeviceRow.sliderToVolume(0.1, backend: backend))
     }
+
+    @Test("Software volume 0% mute toggle keeps 0% instead of jumping to saved or 0.5")
+    func softwareZeroMuteToggleNeverJumps() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = SettingsManager(directory: dir)
+        let deviceMonitor = AudioDeviceMonitor()
+        deviceMonitor.refresh()
+        defer { deviceMonitor.stop() }
+        let device = try #require(deviceMonitor.outputDevices.first)
+        store.setDeviceVolumeTierOverride(for: device.uid, to: .software)
+        let monitor = DeviceVolumeMonitor(deviceMonitor: deviceMonitor, settingsManager: store)
+
+        // Set to audible volume, mute/unmute restores audible volume.
+        monitor.setVolume(for: device.id, to: 0.36)
+        monitor.setMute(for: device.id, to: true)
+        #expect(monitor.volumes[device.id] == 0)
+        monitor.setMute(for: device.id, to: false)
+        #expect(monitor.volumes[device.id] == 0.36)
+
+        // Lower to 0%, then toggle mute ON and OFF -> must remain 0%, not 0.36 or 0.5!
+        monitor.setVolume(for: device.id, to: 0)
+        monitor.setMute(for: device.id, to: true)
+        monitor.setMute(for: device.id, to: false)
+        #expect(monitor.volumes[device.id] == 0)
+        #expect(monitor.muteStates[device.id] == false)
+    }
+
+    @Test("Software volume unmute at 0% with no prior saved volume stays at 0%")
+    func softwareZeroUnmuteWithoutSavedStaysZero() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = SettingsManager(directory: dir)
+        let deviceMonitor = AudioDeviceMonitor()
+        deviceMonitor.refresh()
+        defer { deviceMonitor.stop() }
+        let device = try #require(deviceMonitor.outputDevices.first)
+        store.setDeviceVolumeTierOverride(for: device.uid, to: .software)
+        let monitor = DeviceVolumeMonitor(deviceMonitor: deviceMonitor, settingsManager: store)
+
+        monitor.setVolume(for: device.id, to: 0)
+        monitor.setMute(for: device.id, to: false)
+        #expect(monitor.volumes[device.id] == 0)
+    }
+
+    @Test("Software volume arrow-key step operates in perceptual slider domain")
+    func softwareArrowStepPerceptual() {
+        let startGain = VolumeMapping.systemGain(forSliderFraction: 0.10, tier: .software) // 0.01 (10%)
+        let currentSlider = VolumeMapping.sliderFraction(forSystemGain: startGain, tier: .software)
+        let nextSlider = min(1.0, currentSlider + VolumeHotkeyStep.normal.sliderDelta) // 16.25%
+        let nextGain = VolumeMapping.systemGain(forSliderFraction: nextSlider, tier: .software)
+        let displayedNext = VolumeMapping.sliderFraction(forSystemGain: nextGain, tier: .software)
+        #expect(abs(displayedNext - 0.1625) < 1e-6)
+    }
 }

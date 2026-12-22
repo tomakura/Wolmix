@@ -88,7 +88,10 @@ struct AudioTab: View {
                 description: "Initial volume for new apps"
             ) {
                 VolumeSlider(
-                    $settings.appSettings.defaultNewAppVolume,
+                    Binding(
+                        get: { Float(VolumeMapping.gainToSlider(settings.appSettings.defaultNewAppVolume)) },
+                        set: { settings.appSettings.defaultNewAppVolume = VolumeMapping.sliderToGain(Double($0)) }
+                    ),
                     range: 0.1...1.0,
                     width: 280
                 )

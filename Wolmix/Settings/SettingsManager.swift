@@ -98,6 +98,11 @@ final class SettingsManager {
     private let ioQueue = DispatchQueue(label: "Wolmix.settings", qos: .utility)
     private(set) var storageError: String?
     private var readOnly = false
+    /// Session-scoped EQ A/B comparison and EQ/FX deletion undo state.
+    let editorSession = MixEditorSession()
+    /// Set when switching to a brand-new output creates its initial profile by carrying
+    /// over safe app volume and mute states from the previously active mix.
+    private(set) var recentlyInitializedMixUID: String?
 
     nonisolated struct Settings: Codable, Sendable {
         var schemaVersion = 1
@@ -154,6 +159,9 @@ final class SettingsManager {
         // User-created EQ presets (named EQ curves)
         var userEQPresets: [UserEQPreset] = []
 
+        // Last known display names for output devices (so disconnected fixed outputs still show their name)
+        var knownDeviceNames: [String: String] = [:]
+
         init() {}
 
         init(from decoder: Decoder) throws {
@@ -206,6 +214,7 @@ final class SettingsManager {
             favoriteAutoEQProfiles = try c.decodeIfPresent(Set<String>.self, forKey: .favoriteAutoEQProfiles) ?? []
             autoEQPreampEnabled = try c.decodeIfPresent(Bool.self, forKey: .autoEQPreampEnabled) ?? true
             userEQPresets = try c.decodeIfPresent([UserEQPreset].self, forKey: .userEQPresets) ?? []
+            knownDeviceNames = try c.decodeIfPresent([String: String].self, forKey: .knownDeviceNames) ?? [:]
         }
     }
 
@@ -888,6 +897,9 @@ final class SettingsManager {
         settings.appDeviceSelectionMode.removeAll()
         settings.appSelectedDeviceUIDs.removeAll()
         settings.userEQPresets.removeAll()
+        settings.knownDeviceNames.removeAll()
+        recentlyInitializedMixUID = nil
+        editorSession.purgeAll()
 
         // Also unregister from launch at login
         try? SMAppService.mainApp.unregister()
@@ -965,9 +977,38 @@ extension SettingsManager {
         return mix
     }
 
+    func knownDeviceName(for deviceUID: String) -> String? {
+        settings.knownDeviceNames[deviceUID]
+    }
+
+    func rememberDeviceName(_ name: String, for deviceUID: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !deviceUID.isEmpty, !trimmed.isEmpty else { return }
+        guard settings.knownDeviceNames[deviceUID] != trimmed else { return }
+        settings.knownDeviceNames[deviceUID] = trimmed
+        scheduleSave()
+    }
+
+    func dismissRecentlyInitializedMixNotice() {
+        recentlyInitializedMixUID = nil
+    }
+
+    /// Safe seed snapshot for a never-before-seen output: carries over current app volumes
+    /// (capped to unity) and mute states so connecting headphones never unmutes a muted app
+    /// or blasts at 100%, while keeping boosts (1x), EQ, AutoEQ, gain (0 dB), and FX independent.
+    private func initialMix(for uid: String) -> MixSnapshot {
+        let source = liveMix
+        let safeVolumes = source.volumes.mapValues { max(Float(0), min(Float(1), $0)) }
+        return MixSnapshot(
+            volumes: safeVolumes,
+            mutes: source.mutes,
+            correction: settings.deviceAutoEQ[uid]
+        )
+    }
+
     func snapshot(for uid: String) -> MixSnapshot {
         if uid == settings.book.current { return liveMix }
-        return settings.book.active(uid)?.mix ?? MixSnapshot(correction: settings.deviceAutoEQ[uid])
+        return settings.book.active(uid)?.mix ?? initialMix(for: uid)
     }
 
     func editMix(_ uid: String, id: UUID, change: (inout MixSnapshot) -> Void) {
@@ -1007,6 +1048,7 @@ extension SettingsManager {
 
     func removeInactiveMix(_ id: UUID) -> Bool {
         guard settings.book.removeInactive(id) else { return false }
+        editorSession.purgeProfile(id)
         flushSync()
         return true
     }
@@ -1017,10 +1059,17 @@ extension SettingsManager {
     }
 
     func selectMix(_ uid: String, id: UUID? = nil) -> Bool {
+        let hadCurrent = settings.book.current != nil
+        let isNewOutput = settings.book.devices[uid]?.isEmpty != false
         var live = liveMix
-        if settings.book.current == nil { live.correction = settings.deviceAutoEQ[uid] }
-        let initial = MixSnapshot(correction: settings.deviceAutoEQ[uid])
+        if !hadCurrent { live.correction = settings.deviceAutoEQ[uid] }
+        let initial = initialMix(for: uid)
         guard let next = settings.book.switchTo(uid, id: id, live: live, initial: initial) else { return false }
+        if hadCurrent && isNewOutput && (!initial.volumes.isEmpty || !initial.mutes.isEmpty) {
+            recentlyInitializedMixUID = uid
+        } else if recentlyInitializedMixUID != uid {
+            recentlyInitializedMixUID = nil
+        }
         install(next, uid: uid)
         flushSync()
         return true

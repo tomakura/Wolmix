@@ -8,10 +8,11 @@ private struct MixSelectors: View {
     var body: some View {
         HStack(alignment: .bottom, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("設定の編集先").font(.caption).foregroundStyle(.secondary)
-                Picker("設定の編集先", selection: Binding(get: { uid }, set: { engine.activateMix($0) })) {
+                Text("編集中の出力").font(.caption).foregroundStyle(.secondary)
+                Picker("編集中の出力", selection: Binding(get: { uid }, set: { engine.activateMix($0) })) {
                     ForEach(engine.outputDevices) { output in Text(output.name).tag(output.uid) }
                 }.labelsHidden().pickerStyle(.menu).frame(maxWidth: .infinity, alignment: .leading)
+                .help("音量・EQを編集する出力を選びます。Macの既定出力は変わりません。")
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text("プロファイル").font(.caption).foregroundStyle(.secondary)
@@ -50,35 +51,76 @@ struct MixControls: View {
             }.lineLimit(1).truncationMode(.middle)
             if let current = engine.outputDevices.first(where: { $0.uid == engine.deviceVolumeMonitor.defaultDeviceUID }),
                current.uid != uid {
-                Text("Macの既定出力：\(current.name)").font(.caption).lineLimit(1)
+                Text("Macの既定出力：\(current.name)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            if store.recentlyInitializedMixUID == uid {
+                HStack(spacing: 6) {
+                    Image(systemName: "info.circle").foregroundStyle(.secondary)
+                    Text("初回のため各アプリの音量と消音を引き継ぎました")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Spacer()
+                    Button {
+                        store.dismissRecentlyInitializedMixNotice()
+                    } label: {
+                        Image(systemName: "xmark").font(.system(size: 10, weight: .semibold))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("通知を閉じる")
+                }
             }
             let tier = engine.outputVolumeBackend(for: device.id)
             let software = tier == .software
             let volume = engine.deviceVolumeMonitor.volumes[device.id].map { VolumeMapping.sliderFraction(forSystemGain: $0, tier: tier) }
+            let deviceMuted = engine.deviceVolumeMonitor.muteStates[device.id] == true
+            let isSilent = volume.map(DeviceRow.displaysZero) ?? false
+            let sliderFraction = Binding<Double>(
+                get: { volume ?? 1 },
+                set: { next in
+                    DeviceRow.applySliderChange(
+                        next,
+                        backend: tier,
+                        isMuted: deviceMuted,
+                        onVolumeChange: { engine.deviceVolumeMonitor.setVolume(for: device.id, to: $0) },
+                        onMuteToggle: {
+                            engine.deviceVolumeMonitor.setMute(for: device.id, to: false)
+                            engine.refreshMixGraph()
+                        }
+                    )
+                }
+            )
             let gain = binding(\.outputGainDB, Float.zero)
-            HStack(spacing: 10) {
-                Label(software ? LocalizedStringKey("ソフトウェア音量") : LocalizedStringKey("デバイス音量"),
-                      systemImage: "speaker.wave.2.fill").fixedSize()
+            let mixMuted = binding(\.outputMuted, false)
+            HStack(spacing: 8) {
+                MuteButton(isMuted: deviceMuted || isSilent, levelFraction: volume ?? 1) {
+                    engine.deviceVolumeMonitor.setMute(for: device.id, to: !deviceMuted)
+                    engine.refreshMixGraph()
+                }
+                .disabled((!software && volume == nil) || (!deviceMuted && isSilent))
+                .accessibilityLabel(deviceMuted ? "\(device.name)の消音を解除" : "\(device.name)を消音")
+                .help(!deviceMuted && isSilent ? Text("スライダで音量を上げてください") : (deviceMuted ? Text("デバイスの消音を解除") : Text("デバイスを消音")))
+
+                Text(software ? LocalizedStringKey("ソフトウェア音量") : LocalizedStringKey("デバイス音量"))
+                    .fixedSize()
                 VStack(spacing: 4) {
-                    LiquidGlassSlider(value: Binding(get: { volume ?? 1 }, set: {
-                        engine.deviceVolumeMonitor.setVolume(for: device.id,
-                            to: VolumeMapping.systemGain(forSliderFraction: $0, tier: tier))
-                    }))
-                    .accessibilityLabel(software ? Text("ソフトウェア音量") : Text("デバイス音量"))
-                    .disabled(!software && volume == nil)
-                    StereoMeter(source: isVisible ? MeterSource(uid: uid) {
+                    LiquidGlassSlider(value: sliderFraction)
+                        .accessibilityLabel(software ? Text("ソフトウェア音量") : Text("デバイス音量"))
+                        .opacity(deviceMuted || isSilent ? 0.5 : 1.0)
+                        .disabled(!software && volume == nil)
+                        .scrollWheelStep(sliderFraction, in: 0.0...1.0)
+                    StereoMeter(source: isVisible && !deviceMuted && !isSilent ? MeterSource(uid: uid) {
                         engine.strip(uid: uid, appKey: nil)?.takePeaks() ?? .zero
                     } : nil)
                 }
                 Text(volume.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? "—")
-                    .monospacedDigit().frame(width: 44, alignment: .trailing)
+                    .monospacedDigit().frame(width: 40, alignment: .trailing)
                 if engine.deviceVolumeMonitor.defaultDeviceUID != uid {
                     Button("既定にする") { engine.setDefaultOutputDevice(device.id) }
                 } else {
                     Label("既定出力", systemImage: "checkmark").foregroundStyle(.secondary)
                 }
             }.padding(.vertical, 3)
-            if engine.deviceVolumeMonitor.muteStates[device.id] == true {
+            if deviceMuted {
                 HStack {
                     Label("デバイス全体が消音中", systemImage: "speaker.slash.fill").foregroundStyle(.orange)
                     Spacer()
@@ -93,9 +135,21 @@ struct MixControls: View {
                 GainControl(title: "プロファイルのゲイン", value: gain, limits: -60...24)
                     .help("プロファイルごとに保存される音量補正です。デバイスの音量は変わりません。")
                 Spacer()
-                Toggle("ミックス消音", isOn: binding(\.outputMuted, false))
+                Toggle("ミックス消音", isOn: mixMuted)
+                    .help("この出力に送られるアプリ音声のみ消音します。デバイス本体の消音とは別です。")
                 ProcessingToggle(bypass: binding(\.bypass, false))
             }.toggleStyle(.switch).padding(.vertical, 2)
+            if mixMuted.wrappedValue {
+                HStack {
+                    Label("この出力のアプリ音声を消音中（システム音は別）", systemImage: "speaker.slash.fill")
+                        .foregroundStyle(.orange)
+                        .lineLimit(1)
+                    Spacer()
+                    Button("ミックス消音を解除") {
+                        mixMuted.wrappedValue = false
+                    }
+                }
+            }
             if let error = store.storageError ?? engine.graphError {
                 Text(error).foregroundStyle(.red).textSelection(.enabled)
             }
@@ -225,10 +279,14 @@ private struct StripEditor: View {
                 }
             }
         })
-        // Keep the comparison buffers alive across tab changes, but stop the FFT.
+        let scope = MixEditorSession.Scope(uid: uid, profileID: id, appKey: key)
+        // Session-backed comparison & undo survive switching outputs, profiles, targets, or tabs.
         ManualEQEditor(profile: manual, saved: key.isEmpty ? mix.manual : mix.appManual?[key],
                        processor: effects ? nil : engine.strip(uid: uid, appKey: key.isEmpty ? nil : key)?.manual,
-                       graphHeight: graphHeight, isActive: !effects)
+                       graphHeight: graphHeight,
+                       bypassed: store.editorSession.bypassedBinding(for: scope),
+                       isActive: !effects,
+                       comparison: store.editorSession.comparisonBinding(for: scope))
             .frame(height: effects ? 0 : nil).clipped()
             .allowsHitTesting(!effects).accessibilityHidden(effects)
         if effects {
@@ -243,7 +301,7 @@ private struct StripEditor: View {
                         snapshot.appEffects = effects
                     }
                 }
-            })).padding(16)
+            }), history: store.editorSession.pluginHistoryBinding(for: scope)).padding(16)
         }
     }
 }
@@ -298,10 +356,16 @@ private struct ProcessingStatus: View {
             if mix.bypass == true {
                 Text("全アプリと出力全体の音声処理がオフです").foregroundStyle(.orange)
             } else if stages.isEmpty {
-                Text("処理なし").foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    Text("現在の処理順：").foregroundStyle(.secondary)
+                    Text("処理なし").foregroundStyle(.secondary)
+                }
             } else {
                 let path = stages.joined(separator: "  →  ")
-                Text(path).lineLimit(2).help(path)
+                HStack(spacing: 4) {
+                    Text("現在の処理順：").foregroundStyle(.secondary).fixedSize()
+                    Text(path).lineLimit(2).help(path)
+                }
             }
             Spacer()
         }.font(.callout).padding(.horizontal, 16).padding(.vertical, 6)

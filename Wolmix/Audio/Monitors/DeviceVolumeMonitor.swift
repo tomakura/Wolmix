@@ -398,6 +398,9 @@ final class DeviceVolumeMonitor: DeviceVolumeProviding {
             }
             volumes[deviceID] = clamped
             settingsManager.setSoftwareDeviceVolume(for: deviceUID, to: clamped)
+            if clamped == 0 && muteStates[deviceID] == true {
+                settingsManager.setSoftwareDeviceSavedVolume(for: deviceUID, to: 0)
+            }
             onVolumeChanged?(deviceID, clamped)
         }
     }
@@ -459,8 +462,8 @@ final class DeviceVolumeMonitor: DeviceVolumeProviding {
             }
 
             if muted {
-                let currentVisibleVolume = volumes[deviceID] ?? settingsManager.getSoftwareDeviceVolume(for: deviceUID) ?? 1.0
-                if currentVisibleVolume > 0 {
+                if muteStates[deviceID] != true {
+                    let currentVisibleVolume = volumes[deviceID] ?? settingsManager.getSoftwareDeviceVolume(for: deviceUID) ?? 0
                     settingsManager.setSoftwareDeviceSavedVolume(for: deviceUID, to: currentVisibleVolume)
                 }
                 settingsManager.setSoftwareDeviceMuteState(for: deviceUID, to: true)
@@ -474,7 +477,7 @@ final class DeviceVolumeMonitor: DeviceVolumeProviding {
 
                 let currentVisibleVolume = volumes[deviceID] ?? settingsManager.getSoftwareDeviceVolume(for: deviceUID) ?? 0
                 if currentVisibleVolume == 0 {
-                    let restoredVolume = settingsManager.getSoftwareDeviceSavedVolume(for: deviceUID) ?? 0.5
+                    let restoredVolume = settingsManager.getSoftwareDeviceSavedVolume(for: deviceUID) ?? 0
                     settingsManager.setSoftwareDeviceVolume(for: deviceUID, to: restoredVolume)
                     volumes[deviceID] = restoredVolume
                     onVolumeChanged?(deviceID, restoredVolume)

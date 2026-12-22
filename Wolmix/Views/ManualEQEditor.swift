@@ -40,9 +40,9 @@ struct ManualEQEditor: View {
     let saved: AutoEQProfile?
     let processor: ManualEQProcessor?
     var graphHeight: CGFloat = 360
-    @State private var bypassed: AutoEQProfile?
+    @Binding var bypassed: AutoEQProfile?
     var isActive = true
-    @State private var comparison = EQComparison()
+    @Binding var comparison: EQComparison
     @State private var warn = false
 
     @State private var dragging = false
