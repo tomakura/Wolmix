@@ -290,6 +290,15 @@ struct MixEditor: View {
                     }
 
                     Spacer(minLength: 8)
+                    ProcessingToggle(bypass: Binding(
+                        get: { store.snapshot(for: uid).bypass == true },
+                        set: { bypass in
+                            store.editMix(uid, id: slot.id) { $0.bypass = bypass }
+                            engine.refreshMixGraph()
+                        }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
                     Divider().frame(height: 24)
 
                     // 3. EQ / FX mode switch
@@ -297,9 +306,21 @@ struct MixEditor: View {
                         Text("EQ").tag(false)
                         Text("FX").tag(true)
                     }.pickerStyle(.segmented).labelsHidden().fixedSize()
-                }.padding(16)
+                }.padding(.horizontal, 16).padding(.vertical, 12)
                 Divider()
-                ProcessingStatus(engine: engine, uid: uid, slot: slot, key: key)
+                if store.snapshot(for: uid).bypass == true {
+                    HStack(spacing: 6) {
+                        LucideIcon(name: .alertTriangle, size: 13)
+                        Text("すべてのエフェクトをバイパス中")
+                        Spacer()
+                    }
+                    .font(.caption)
+                    .foregroundStyle(DesignTokens.Colors.warningText)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 5)
+                    .background(DesignTokens.Colors.warningText.opacity(0.08))
+                    Divider()
+                }
                 GeometryReader { space in
                     ScrollView {
                         StripEditor(
@@ -308,7 +329,8 @@ struct MixEditor: View {
                             id: slot.id,
                             key: key,
                             effects: effects,
-                            graphHeight: max(270, space.size.height - 198)
+                            graphHeight: max(290, space.size.height - 196),
+                            onOpenEQ: { selection.effects = false }
                         )
                         .id("\(uid):\(slot.id):\(key)")
                     }
@@ -328,11 +350,32 @@ private struct StripEditor: View {
     let key: String
     let effects: Bool
     let graphHeight: CGFloat
+    var onOpenEQ: () -> Void = {}
     private var store: SettingsManager { engine.settingsManager }
     private var mix: MixSnapshot { store.snapshot(for: uid) }
     private func edit(_ change: (inout MixSnapshot) -> Void) {
         store.editMix(uid, id: id, change: change)
         engine.refreshMixGraph()
+    }
+
+    private var activeBuiltInEQStages: [String] {
+        var list: [String] = []
+        if key.isEmpty {
+            if mix.correction?.isEnabled == true { list.append("AutoEQ") }
+            if mix.manualEnabled, let manual = mix.manual {
+                let count = manual.filters.filter { $0.disabled != true }.count
+                list.append(count > 0 ? "パラメトリックEQ（\(count)バンド）" : "パラメトリックEQ")
+            }
+        } else {
+            if let eq = mix.curves[key], eq.isEnabled && eq.bandGains.contains(where: { $0 != 0 }) {
+                list.append("10バンドEQ")
+            }
+            if mix.disabledManualApps?.contains(key) != true, let manual = mix.appManual?[key] {
+                let count = manual.filters.filter { $0.disabled != true }.count
+                list.append(count > 0 ? "パラメトリックEQ（\(count)バンド）" : "パラメトリックEQ")
+            }
+        }
+        return list
     }
 
     var body: some View {
@@ -388,7 +431,9 @@ private struct StripEditor: View {
                     }
                 }),
                 history: store.editorSession.pluginHistoryBinding(for: scope),
-                isActive: effects
+                isActive: effects,
+                builtInEQStages: activeBuiltInEQStages,
+                onOpenEQ: onOpenEQ
             ).padding(16)
         }
     }
@@ -421,58 +466,5 @@ extension MixSnapshot {
         if manualEnabled && manual != nil { stages.append("パラメトリックEQ") }
         stages += (outputEffects ?? []).filter { !$0.bypassed }.map(\.name)
         return stages
-    }
-}
-
-private struct ProcessingStatus: View {
-    let engine: AudioEngine
-    let uid: String
-    let slot: MixSlot
-    let key: String
-
-    var body: some View {
-        let store = engine.settingsManager
-        let mix = store.snapshot(for: uid)
-        let stages = mix.processingStages(
-            appKey: key,
-            normalize: store.appSettings.loudnessEqualizationEnabled,
-            compensate: store.appSettings.loudnessCompensationEnabled
-        )
-        HStack(spacing: 10) {
-            ProcessingToggle(bypass: Binding(get: { mix.bypass == true }, set: { bypass in
-                store.editMix(uid, id: slot.id) { $0.bypass = bypass }
-                engine.refreshMixGraph()
-            })).toggleStyle(.switch).controlSize(.small)
-
-            if mix.bypass == true {
-                Divider().frame(height: 14)
-                HStack(spacing: 5) {
-                    LucideIcon(name: .alertTriangle, size: 13)
-                    Text("すべてのエフェクトをバイパス中")
-                }
-                .foregroundStyle(DesignTokens.Colors.warningText)
-            } else if !stages.isEmpty {
-                Divider().frame(height: 14)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(Array(stages.enumerated()), id: \.offset) { idx, stage in
-                            if idx > 0 {
-                                LucideIcon(name: .chevronRight, size: 10)
-                                    .foregroundStyle(.tertiary)
-                            }
-                            Text(LocalizedStringKey(stage))
-                                .font(.caption)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 2)
-                                .background(Color.primary.opacity(0.07), in: Capsule())
-                        }
-                    }
-                }
-            }
-            Spacer()
-        }
-        .font(.callout)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 6)
     }
 }

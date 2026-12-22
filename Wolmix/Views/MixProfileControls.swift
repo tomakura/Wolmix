@@ -25,7 +25,7 @@ struct MixProfileControls: View {
         let book = store.mixBook
         let otherDevices = book.devices.keys.filter { $0 != uid }.sorted()
         let replacement = book.devices[uid]?.first { $0.id != slot.id }
-        Menu("プロファイル管理") {
+        Menu {
                 Button("新規") { label = ""; action = .create }
                 Button("複製") { label = slot.name; action = .duplicate }
                 Button("改名") { label = slot.name; action = .rename }
@@ -47,7 +47,14 @@ struct MixProfileControls: View {
                 Divider()
                 Button("削除…", role: .destructive) { confirmingDelete = true }
                     .disabled(replacement == nil)
-        }.fixedSize()
+        } label: {
+            Image(nsImage: LucideIcon.nsImage(for: .ellipsis, size: 14))
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("プロファイル管理")
+        .accessibilityLabel("プロファイル管理")
         .disabled(!isCurrent)
         .alert("削除できませんでした。", isPresented: $deleteFailed) {}
         .sheet(item: $action, onDismiss: { message = nil }) { operation in

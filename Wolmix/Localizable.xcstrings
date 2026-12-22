@@ -9456,6 +9456,70 @@
           }
         }
       }
+    },
+    "内蔵EQ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Built-in EQ"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内蔵EQ"
+          }
+        }
+      }
+    },
+    "前段固定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pre-FX"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前段固定"
+          }
+        }
+      }
+    },
+    "EQを開く": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open EQ"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EQを開く"
+          }
+        }
+      }
+    },
+    "パラメトリックEQ（%lldバンド）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parametric EQ (%lld bands)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パラメトリックEQ（%lldバンド）"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

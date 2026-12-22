@@ -18,6 +18,8 @@ struct PluginChainView: View {
     @Binding var slots: [PluginSlot]
     @Binding var history: EditHistory<[PluginSlot]>
     var isActive: Bool = true
+    var builtInEQStages: [String] = []
+    var onOpenEQ: (() -> Void)? = nil
 
     @State private var catalog = PluginDescriptor.catalog
     @State private var quarantined = PluginHost.quarantinedCandidates
@@ -208,6 +210,11 @@ struct PluginChainView: View {
                     }
                 }.frame(height: 24)
                 Divider()
+
+                // Built-in EQ stages run before FX plugins in the DSP pipeline
+                builtInEQRow
+                Divider()
+
                 if slots.isEmpty {
                     VStack(spacing: 10) {
                         LucideIcon(name: .audioWaveform, size: 28, strokeWidth: 1.6)
@@ -356,6 +363,54 @@ struct PluginChainView: View {
         }
         .padding(14)
         .frame(width: 340)
+    }
+
+    private var builtInEQRow: some View {
+        HStack(spacing: 8) {
+            LucideIcon(name: .slidersHorizontal, size: 13)
+                .foregroundStyle(builtInEQStages.isEmpty ? Color.secondary : Color.accentColor)
+                .frame(width: 22)
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text("内蔵EQ")
+                        .font(.callout.weight(.medium))
+                    Text("前段固定")
+                        .font(.system(size: 10))
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 4))
+                        .foregroundStyle(.secondary)
+                }
+                if builtInEQStages.isEmpty {
+                    Text("オフ")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                } else {
+                    HStack(spacing: 5) {
+                        ForEach(Array(builtInEQStages.enumerated()), id: \.offset) { idx, stage in
+                            if idx > 0 {
+                                LucideIcon(name: .chevronRight, size: 9)
+                                    .foregroundStyle(.tertiary)
+                            }
+                            Text(LocalizedStringKey(stage))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+
+            Spacer()
+
+            if let onOpenEQ {
+                Button("EQを開く", action: onOpenEQ)
+                    .controlSize(.small)
+            }
+        }
+        .padding(.vertical, 4)
+        .padding(.horizontal, 6)
+        .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 6))
     }
 
     private func row(_ slot: PluginSlot, _ index: Int) -> some View {

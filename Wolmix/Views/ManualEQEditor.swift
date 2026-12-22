@@ -322,9 +322,9 @@ struct FilterSymbol: Shape {
 
     /// Renders a template NSImage so macOS native Menu items display the filter shape crisply.
     @MainActor static func menuImage(for type: AutoEQFilter.FilterType) -> NSImage {
-        let size = NSSize(width: 18, height: 12)
+        let size = NSSize(width: 20, height: 14)
         let image = NSImage(size: size, flipped: true) { rect in
-            let inset = rect.insetBy(dx: 1, dy: 1.5)
+            let inset = rect.insetBy(dx: 1.5, dy: 2)
             let bezier = NSBezierPath()
             let values: [CGFloat]
             switch type {
@@ -342,7 +342,7 @@ struct FilterSymbol: Shape {
                 )
                 if i == 0 { bezier.move(to: pt) } else { bezier.line(to: pt) }
             }
-            bezier.lineWidth = 1.6
+            bezier.lineWidth = 1.75
             bezier.lineCapStyle = .round
             bezier.lineJoinStyle = .round
             NSColor.labelColor.setStroke()
@@ -399,8 +399,11 @@ private struct ManualBandRow: View {
                         Button {
                             band.type = type
                         } label: {
-                            Image(nsImage: FilterSymbol.menuImage(for: type))
-                            Text("\(type.displayName) — \(type.usageSummary)")
+                            Label {
+                                Text(type.displayName)
+                            } icon: {
+                                Image(nsImage: FilterSymbol.menuImage(for: type))
+                            }
                         }
                     }
                 } label: {
@@ -412,7 +415,6 @@ private struct ManualBandRow: View {
                 }
                 .menuStyle(.button)
                 .frame(width: 132, alignment: .leading)
-                .help(band.type.usageSummary)
             }
             Divider().frame(height: 62)
             Spacer()

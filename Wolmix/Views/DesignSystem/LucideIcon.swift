@@ -51,6 +51,7 @@ enum LucideIconName: Sendable {
     case gripHorizontal
     case lock
     case copy
+    case ellipsis
 }
 
 struct LucideIcon: View {
@@ -334,6 +335,12 @@ struct LucideIcon: View {
             return [
                 roundedRect(x: 8.5, y: 8.5, w: 12, h: 12, r: 2),
                 polyline([(5.5, 15.5), (4.5, 15.5), (3.5, 14.5), (3.5, 5.5), (4.5, 4.5), (14.5, 4.5), (15.5, 5.5)])
+            ]
+        case .ellipsis:
+            return [
+                circle(cx: 5, cy: 12, r: 1.1),
+                circle(cx: 12, cy: 12, r: 1.1),
+                circle(cx: 19, cy: 12, r: 1.1)
             ]
         }
     }
