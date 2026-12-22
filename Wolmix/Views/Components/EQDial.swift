@@ -28,6 +28,7 @@ struct EQDialScale {
 }
 
 struct GainControl: View {
+    @Environment(\.colorScheme) private var scheme
     let title: LocalizedStringKey
     @Binding var value: Float
     let limits: ClosedRange<Double>
@@ -37,7 +38,7 @@ struct GainControl: View {
             if proposed.isFinite {
                 value = Float(min(limits.upperBound, max(limits.lowerBound, proposed)))
             }
-        }), limits: limits, tint: .cyan, title: title)
+        }), limits: limits, tint: scheme == .light ? .teal.mix(with: .black, by: 0.35) : .cyan, title: title)
         .help("上下にドラッグして調整。Shiftで微調整、ダブルクリックで0 dBに戻します。")
     }
 }
@@ -48,6 +49,15 @@ struct EQDial: View {
     let limits: ClosedRange<Double>
     let tint: Color
     var title: LocalizedStringKey? = nil
+    private var label: Text {
+        if let title { return Text(title) }
+        switch unit {
+        case "Hz": return Text("周波数 (Hz)")
+        case "dB": return Text("ゲイン (dB)")
+        case "Q": return Text("帯域幅 (Q)")
+        default: return Text(unit)
+        }
+    }
     private var compact: Bool { title != nil }
     private var diameter: CGFloat { compact ? 34 : 56 }
     private var stroke: CGFloat { compact ? 2 : 3 }
@@ -83,7 +93,7 @@ struct EQDial: View {
                 }
                 if let dragState { adjust(dragState.origin - drag.translation.height / dragState.travel) }
             }.onEnded { _ in dragState = nil })
-            .accessibilityElement().accessibilityLabel(title.map { Text($0) } ?? Text(unit))
+            .accessibilityElement().accessibilityLabel(label)
             .accessibilityValue(Text(value.formatted()))
             .accessibilityAdjustableAction { adjust(fraction + ($0 == .increment ? 0.01 : -0.01)) }
             if let title {
@@ -98,10 +108,10 @@ struct EQDial: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(unit).font(.caption.bold()).foregroundStyle(tint)
+                    label.font(.caption.bold()).foregroundStyle(.primary)
                     TextField(unit, value: $value, format: .number.grouping(.never).precision(.fractionLength(unit == "Q" ? 2 : (unit == "Hz" ? 0 : 1))))
                         .textFieldStyle(.plain).font(.system(size: 17, weight: .medium, design: .monospaced))
-                        .frame(width: 84)
+                        .frame(width: 84).accessibilityLabel(label)
                 }
             }
         }
