@@ -322,7 +322,7 @@ struct AppRowControls: View {
                 Image(systemName: "chevron.down").font(.system(size: 8))
             }
             .font(.system(size: 11))
-            .foregroundStyle(isDisconnectedFixed ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+            .foregroundStyle(isDisconnectedFixed ? AnyShapeStyle(DesignTokens.Colors.warningText) : AnyShapeStyle(.secondary))
             .contentShape(Rectangle())
         }
         .accessibilityLabel("\(appName)の出力先")

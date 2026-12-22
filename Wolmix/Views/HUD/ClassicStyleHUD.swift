@@ -51,8 +51,9 @@ struct ClassicStyleHUD: View {
     #endif
 
     private var accessibilityDescription: String {
-        if mute { return "Muted" }
-        return "Volume \(Int((displayValue * 100).rounded())) percent"
+        if mute { return String(localized: "消音中") }
+        let percent = Int((displayValue * 100).rounded())
+        return String(localized: "音量\(percent)%")
     }
 
     // MARK: - Body

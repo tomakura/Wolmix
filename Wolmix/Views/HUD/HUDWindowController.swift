@@ -210,7 +210,7 @@ final class HUDWindowController: MediaKeyHUDPresenting {
     func showPerAppNotControlledHUD(displayName: String?, bundleID: String?, icon: NSImage?) {
         let title = displayName?.nilIfEmpty
             ?? bundleID?.nilIfEmpty
-            ?? "Wolmix isn't controlling this app yet"
+            ?? String(localized: "このアプリはWolmixで制御されていません")
         presentPerApp(
             icon: icon,
             title: title,
@@ -392,21 +392,23 @@ final class HUDWindowController: MediaKeyHUDPresenting {
     }
 
     private func accessibilityDescription(sliderFraction: Double, mute: Bool, deviceName: String) -> String {
-        let device = deviceName.isEmpty ? "Unknown device" : deviceName
-        if mute { return "\(device), muted" }
+        let device = deviceName.isEmpty ? String(localized: "不明なデバイス") : deviceName
+        if mute { return String(localized: "\(device)、消音中") }
         let clamped = max(0, min(1, sliderFraction))
-        return "\(device), volume \(Int((clamped * 100).rounded())) percent"
+        let percent = Int((clamped * 100).rounded())
+        return String(localized: "\(device)、音量\(percent)%")
     }
 
     private func postPerAppAccessibilityAnnouncement(panel: NSPanel, title: String, content: PerAppHUDContent) {
         let description: String
         switch content {
         case .volume(let sliderFraction):
-            description = "\(title), volume \(Int((sliderFraction * 100).rounded())) percent"
+            let percent = Int((sliderFraction * 100).rounded())
+            description = String(localized: "\(title)、音量\(percent)%")
         case .mute(let isMuted):
-            description = isMuted ? "\(title), muted" : "\(title), unmuted"
+            description = isMuted ? String(localized: "\(title)、消音中") : String(localized: "\(title)、消音解除")
         case .notControlled:
-            description = "\(title), not controlled by Wolmix"
+            description = String(localized: "\(title)、Wolmixで未制御")
         }
         NSAccessibility.post(
             element: panel,
@@ -492,7 +494,7 @@ private struct PerAppHUD: View {
     private static let barHeight: CGFloat = 4
 
     private var subtitleText: String? {
-        if case .notControlled = content { return "Not controlled by Wolmix" }
+        if case .notControlled = content { return String(localized: "Wolmixで未制御") }
         return nil
     }
 
@@ -532,11 +534,12 @@ private struct PerAppHUD: View {
     private var accessibilityDescription: String {
         switch content {
         case .volume:
-            return "\(title), volume \(Int((displayLevel * 100).rounded())) percent"
+            let percent = Int((displayLevel * 100).rounded())
+            return String(localized: "\(title)、音量\(percent)%")
         case .mute(let isMuted):
-            return isMuted ? "\(title), muted" : "\(title), unmuted"
+            return isMuted ? String(localized: "\(title)、消音中") : String(localized: "\(title)、消音解除")
         case .notControlled:
-            return "\(title), not controlled by Wolmix"
+            return String(localized: "\(title)、Wolmixで未制御")
         }
     }
 

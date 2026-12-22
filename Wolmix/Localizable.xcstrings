@@ -1564,7 +1564,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アプリのミュート切り替え"
+            "value": "アプリの消音切り替え"
           }
         }
       }
@@ -7425,22 +7425,6 @@
         }
       }
     },
-    "%@：%@が未接続のため%@で代替再生中": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@: Playing on %@ (%@ disconnected)"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@：%@が未接続のため%@で代替再生中"
-          }
-        }
-      }
-    },
     "%@：%@（未接続）": {
       "localizations": {
         "en": {
@@ -7453,6 +7437,182 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@：%@（未接続）"
+          }
+        }
+      }
+    },
+    "%@：%@未接続→%@で再生中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: Playing on %3$@ (%2$@ disconnected)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@：%2$@未接続→%3$@で再生中"
+          }
+        }
+      }
+    },
+    "%@：一部未接続（%@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: Partially disconnected (%2$@)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@：一部未接続（%2$@）"
+          }
+        }
+      }
+    },
+    "%@の設定を編集": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit %@ settings"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@の設定を編集"
+          }
+        }
+      }
+    },
+    "編集": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編集"
+          }
+        }
+      }
+    },
+    "このアプリはWolmixで制御されていません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wolmix isn't controlling this app yet"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアプリはWolmixで制御されていません"
+          }
+        }
+      }
+    },
+    "Wolmixで未制御": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not controlled by Wolmix"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wolmixで未制御"
+          }
+        }
+      }
+    },
+    "%@、消音中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, muted"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@、消音中"
+          }
+        }
+      }
+    },
+    "%@、消音解除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, unmuted"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@、消音解除"
+          }
+        }
+      }
+    },
+    "%@、Wolmixで未制御": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, not controlled by Wolmix"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@、Wolmixで未制御"
+          }
+        }
+      }
+    },
+    "消音中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muted"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "消音中"
+          }
+        }
+      }
+    },
+    "音量%lld%%": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume %lld percent"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音量%lld%%"
           }
         }
       }

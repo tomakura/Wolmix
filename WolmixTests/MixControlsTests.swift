@@ -216,6 +216,7 @@ struct MixControlsTests {
                     permission: displayPermission, accessibility: acc, mediaKeyStatus: status,
                     popupVisibility: visibility, hudController: hud, mediaKeyMonitor: keys)
                 try await capture(statesPopup, "states", store.appSettings.popupSize.dimensions.width, 520)
+                try await capture(statesPopup, "states-light", store.appSettings.popupSize.dimensions.width, 520, light: true)
                 // Restore clean state before remaining captures
                 store.editMix(device.uid, id: activeProfile.id) { $0.outputMuted = false }
                 store.setFollowDefault(for: "com.apple.Music")

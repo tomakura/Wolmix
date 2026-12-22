@@ -122,7 +122,7 @@ struct MixControls: View {
             }.padding(.vertical, 3)
             if deviceMuted {
                 HStack {
-                    Label("デバイス全体が消音中", systemImage: "speaker.slash.fill").foregroundStyle(.orange)
+                    Label("デバイス全体が消音中", systemImage: "speaker.slash.fill").foregroundStyle(DesignTokens.Colors.warningText)
                     Spacer()
                     Button("デバイスの消音を解除") {
                         engine.deviceVolumeMonitor.setMute(for: device.id, to: false)
@@ -142,7 +142,7 @@ struct MixControls: View {
             if mixMuted.wrappedValue {
                 HStack {
                     Label("この出力のアプリ音声を消音中（システム音は別）", systemImage: "speaker.slash.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(DesignTokens.Colors.warningText)
                         .lineLimit(1)
                     Spacer()
                     Button("ミックス消音を解除") {
@@ -354,7 +354,7 @@ private struct ProcessingStatus: View {
             })).toggleStyle(.switch).controlSize(.small)
             Divider().frame(height: 14)
             if mix.bypass == true {
-                Text("全アプリと出力全体の音声処理がオフです").foregroundStyle(.orange)
+                Text("全アプリと出力全体の音声処理がオフです").foregroundStyle(DesignTokens.Colors.warningText)
             } else if stages.isEmpty {
                 HStack(spacing: 4) {
                     Text("現在の処理順：").foregroundStyle(.secondary)

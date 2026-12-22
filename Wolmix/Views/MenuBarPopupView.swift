@@ -779,7 +779,7 @@ struct MenuBarPopupView: View {
                 if mode == .multi && selectedUIDs.isEmpty {
                     HStack(spacing: 6) {
                         Label("\(app.name)：出力先が未選択のため無音です", systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(DesignTokens.Colors.warningText)
                             .lineLimit(1)
                         Spacer()
                         Button("既定出力に変更") {
@@ -795,7 +795,7 @@ struct MenuBarPopupView: View {
                         ?? String(localized: "指定した出力")
                     HStack(spacing: 6) {
                         Label("\(app.name)：\(missingName)（未接続・無音で待機中）", systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(DesignTokens.Colors.warningText)
                             .lineLimit(1)
                         Spacer()
                         Button("既定出力に変更") {
@@ -812,25 +812,45 @@ struct MenuBarPopupView: View {
                     HStack(spacing: 6) {
                         Text("\(app.name)：出力を切り替え中…")
                             .lineLimit(1)
+                        Spacer()
+                        Button("既定出力に変更") {
+                            if mode == .multi {
+                                audioEngine.setDeviceSelectionMode(for: app, to: .single)
+                            }
+                            audioEngine.setDevice(for: app, deviceUID: nil)
+                        }
+                        .controlSize(.mini)
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .padding(.top, 4)
                 }
-            } else if let missingUID = missingUIDs.first, let fallbackUID = live.first {
+            } else if let missingUID = missingUIDs.first, let activeUID = live.first {
                 let missingName = audioEngine.displayName(forDeviceUID: missingUID)
                     ?? String(localized: "指定した出力")
-                let fallbackName = audioEngine.displayName(forDeviceUID: fallbackUID) ?? fallbackUID
+                let activeName = audioEngine.displayName(forDeviceUID: activeUID) ?? activeUID
+                let isSelectedSubset = mode == .multi && live.contains(where: { selectedUIDs.contains($0) })
                 HStack(spacing: 6) {
-                    Label("\(app.name)：\(missingName)が未接続のため\(fallbackName)で代替再生中", systemImage: "arrow.triangle.branch")
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    if isSelectedSubset {
+                        let full = String(localized: "\(app.name)：一部未接続（\(missingName)）")
+                        Label(full, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(DesignTokens.Colors.warningText)
+                            .lineLimit(1)
+                            .help(full)
+                    } else {
+                        let full = String(localized: "\(app.name)：\(missingName)未接続→\(activeName)で再生中")
+                        Label(full, systemImage: "arrow.triangle.branch")
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .help(full)
+                    }
                     Spacer()
-                    if fallbackUID != editing {
-                        Button("\(fallbackName)を編集") {
-                            audioEngine.activateMix(fallbackUID)
+                    if !routed {
+                        Button("編集") {
+                            audioEngine.activateMix(activeUID)
                         }
                         .controlSize(.mini)
+                        .help(String(localized: "\(activeName)の設定を編集"))
                     }
                 }
                 .font(.caption)
@@ -969,7 +989,7 @@ struct MenuBarPopupView: View {
                 ?? String(localized: "指定した出力")
             HStack(spacing: 6) {
                 Label("\(info.displayName)：\(missingName)（未接続）", systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(DesignTokens.Colors.warningText)
                     .lineLimit(1)
                 Spacer()
                 Button("既定出力に変更") {

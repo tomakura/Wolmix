@@ -57,6 +57,13 @@ enum DesignTokens {
         /// Mute button active (muted state) - red for visibility
         static let mutedIndicator = Color(nsColor: .systemRed).opacity(0.85)
 
+        /// High-contrast warning text/icon tint (>= 4.5:1 on both light and dark surfaces)
+        static let warningText = DesignTokens.dynamicColor(
+            name: "Wolmix.warningText",
+            light: NSColor(srgbRed: 0.65, green: 0.28, blue: 0.0, alpha: 1.0),
+            dark: NSColor(srgbRed: 1.0, green: 0.65, blue: 0.20, alpha: 1.0)
+        )
+
         /// Default device indicator - uses accent color
         static let defaultDevice: Color = .accentColor
 

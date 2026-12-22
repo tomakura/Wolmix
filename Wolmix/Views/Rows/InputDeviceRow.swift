@@ -88,8 +88,8 @@ struct InputDeviceRow: View {
                 .help(device.name)
 
             InputMuteButton(isMuted: isMuted || isSilent, action: onMuteToggle)
-                .disabled(isSilent)
-                .help(isSilent ? Text("スライダで音量を上げてください") : (isMuted ? Text("Unmute microphone") : Text("Mute microphone")))
+                .disabled(!isMuted && isSilent)
+                .help(!isMuted && isSilent ? Text("スライダで音量を上げてください") : (isMuted ? Text("Unmute microphone") : Text("Mute microphone")))
 
             // Volume slider (Liquid Glass)
             LiquidGlassSlider(
