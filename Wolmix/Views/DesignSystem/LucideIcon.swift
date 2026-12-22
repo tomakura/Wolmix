@@ -75,8 +75,22 @@ struct LucideIcon: View {
         .accessibilityHidden(true)
     }
 
-    /// Renders a template NSImage for native AppKit controls (Menu, Picker) that strip Canvas views.
+    private struct ImageCacheKey: Hashable {
+        let name: LucideIconName
+        let sizeTenths: Int
+        let strokeTenths: Int
+    }
+
+    @MainActor private static var imageCache: [ImageCacheKey: NSImage] = [:]
+
+    /// Renders a cached template NSImage for native AppKit controls (Menu, Picker) that strip Canvas views.
     @MainActor static func nsImage(for name: LucideIconName, size: CGFloat = 14, strokeWidth: CGFloat = 1.9) -> NSImage {
+        let key = ImageCacheKey(
+            name: name,
+            sizeTenths: Int((size * 10).rounded()),
+            strokeTenths: Int((strokeWidth * 10).rounded())
+        )
+        if let cached = imageCache[key] { return cached }
         let iconView = LucideIcon(name: name, size: size, strokeWidth: strokeWidth)
             .foregroundStyle(.black)
         let renderer = ImageRenderer(content: iconView)
@@ -86,6 +100,7 @@ struct LucideIcon: View {
         }
         let image = NSImage(cgImage: cgImage, size: NSSize(width: size, height: size))
         image.isTemplate = true
+        imageCache[key] = image
         return image
     }
 

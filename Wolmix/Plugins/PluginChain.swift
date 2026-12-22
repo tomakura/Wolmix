@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import os
 import Synchronization
@@ -6,12 +7,15 @@ import Synchronization
 // A lookahead lets variable-sized callbacks read a continuous delayed stream.
 final class PluginStage: @unchecked Sendable {
     private static let capacity = 16384
-    private static let bytes = 16 + capacity * 8
+    private static let headerBytes = 32
+    private static let bytes = headerBytes + capacity * 8
     private let delay = Atomic<Int>(1024)
     let slot: PluginSlot
     let rate: Double
     let descriptor: PluginDescriptor
     private let host: PluginHost
+    private let wakePipe = Pipe()
+    private let wakeWriteFD: Int32
     private let mapping: UnsafeMutableRawPointer
     private let header: UnsafeMutablePointer<Atomic<UInt32>>
     private let samples: UnsafeMutablePointer<Float>
@@ -34,15 +38,23 @@ final class PluginStage: @unchecked Sendable {
         let ptr = mmap(nil, Self.bytes, PROT_READ | PROT_WRITE, MAP_SHARED, handle.fileDescriptor, 0)
         guard let ptr, ptr != MAP_FAILED else { throw PluginFailure(String(localized: "共有メモリを作成できません")) }
         mapping = ptr
-        header = ptr.bindMemory(to: Atomic<UInt32>.self, capacity: 4)
-        samples = (ptr + 16).bindMemory(to: Float.self, capacity: Self.capacity * 2)
+        header = ptr.bindMemory(to: Atomic<UInt32>.self, capacity: 8)
+        samples = (ptr + Self.headerBytes).bindMemory(to: Float.self, capacity: Self.capacity * 2)
+        wakeWriteFD = wakePipe.fileHandleForWriting.fileDescriptor
+        let flags = fcntl(wakeWriteFD, F_GETFL, 0)
+        if flags >= 0 { _ = fcntl(wakeWriteFD, F_SETFL, flags | O_NONBLOCK) }
+        host.process.standardInput = wakePipe.fileHandleForReading
         host.process.terminationHandler = { [weak self] _ in
             self?.failed.store(true, ordering: .releasing)
         }
         try host.start("run", slot.format)
+        try? wakePipe.fileHandleForReading.close()
     }
 
-    deinit { munmap(mapping, Self.bytes) }
+    deinit {
+        try? wakePipe.fileHandleForWriting.close()
+        munmap(mapping, Self.bytes)
+    }
 
     #if PLUGIN_HOST_TESTS
     func simulateCrash() { kill(host.process.processIdentifier, SIGKILL) }
@@ -99,7 +111,11 @@ final class PluginStage: @unchecked Sendable {
         let first = min(frames, Self.capacity - head)
         (samples + head * 2).update(from: buffer, count: first * 2)
         if frames > first { samples.update(from: buffer + first * 2, count: (frames - first) * 2) }
-        header[0].store(written &+ UInt32(frames), ordering: .releasing)
+        header[0].store(written &+ UInt32(frames), ordering: .sequentiallyConsistent)
+        if header[4].load(ordering: .sequentiallyConsistent) != 0 {
+            var wakeByte: UInt8 = 1
+            _ = Darwin.write(wakeWriteFD, &wakeByte, 1)
+        }
 
         let skip = min(priming, frames)
         priming -= skip

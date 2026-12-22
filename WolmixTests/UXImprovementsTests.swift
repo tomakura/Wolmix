@@ -144,4 +144,30 @@ struct UXImprovementsTests {
         #expect(host.handle(try keyEvent(chars: "z", keyCode: 6, mods: [.command]), in: window))
         #expect(undoCount == 3)
     }
+
+    @Test func resourceOptimizationsDelayBufferAndImageCaches() {
+        // MixStrip allocates 512 KB delay buffer lazily only when FX latency compensation > 0 is needed.
+        let strip = MixStrip(rate: 48000, master: false)
+        strip.update(gain: 1, bypassed: false, profile: nil, plugins: [])
+        #expect(!strip.hasAllocatedDelayBuffer)
+        strip.compensate(0)
+        #expect(!strip.hasAllocatedDelayBuffer)
+
+        var passthrough: [Float] = [0.5, -0.5, 0.25, -0.25]
+        strip.render(&passthrough, frames: 2)
+        #expect(!strip.hasAllocatedDelayBuffer)
+        #expect(passthrough[0] > 0)
+
+        strip.compensate(4)
+        #expect(strip.hasAllocatedDelayBuffer)
+
+        // LucideIcon.nsImage and FilterSymbol.menuImage reuse cached NSImage instances.
+        let iconA = LucideIcon.nsImage(for: .ellipsis, size: 14)
+        let iconB = LucideIcon.nsImage(for: .ellipsis, size: 14)
+        #expect(iconA === iconB)
+
+        let filterA = FilterSymbol.menuImage(for: .peaking)
+        let filterB = FilterSymbol.menuImage(for: .peaking)
+        #expect(filterA === filterB)
+    }
 }

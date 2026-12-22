@@ -2,6 +2,7 @@
 #include <atomic>
 #include <sys/mman.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <unistd.h>
 #include <thread>
 
@@ -10,10 +11,10 @@ namespace {
 constexpr int block = 256;
 constexpr unsigned capacity = 16384;
 struct AudioRing {
-    std::atomic<uint32_t> written, processed, ready, latency;
+    std::atomic<uint32_t> written, processed, ready, latency, workerWaiting, reserved[3];
     float audio[capacity][2];
 };
-static_assert (offsetof (AudioRing, audio) == 16);
+static_assert (offsetof (AudioRing, audio) == 32);
 static_assert (std::atomic<uint32_t>::is_always_lock_free);
 
 struct Editor final : DocumentWindow {
@@ -48,16 +49,29 @@ int render (AudioPluginInstance& plugin, File file, pid_t parent) {
     close (fd);
     if (ring == MAP_FAILED) return 11;
     std::atomic<bool> running { true };
+    const int stdinFlags = fcntl (STDIN_FILENO, F_GETFL, 0);
+    if (stdinFlags >= 0) fcntl (STDIN_FILENO, F_SETFL, stdinFlags | O_NONBLOCK);
     std::thread worker ([&] {
         pthread_set_qos_class_self_np (QOS_CLASS_USER_INTERACTIVE, 0);
         AudioBuffer<float> buffer (2, block);
         MidiBuffer midi;
         unsigned cursor = 0;
+        uint8_t drain[64];
+        struct pollfd pfd { STDIN_FILENO, POLLIN, 0 };
         ring->latency = plugin.getLatencySamples();
+        ring->workerWaiting.store (0, std::memory_order_relaxed);
         ring->ready = 1;
         while (running) {
-            auto n = jmin<unsigned> (block, ring->written.load() - cursor);
-            if (!n) { usleep (150); continue; }
+            auto n = jmin<unsigned> (block, ring->written.load (std::memory_order_acquire) - cursor);
+            if (!n) {
+                ring->workerWaiting.store (1, std::memory_order_seq_cst);
+                if (ring->written.load (std::memory_order_seq_cst) == cursor && running) {
+                    poll (&pfd, 1, 50);
+                    while (read (STDIN_FILENO, drain, sizeof (drain)) > 0) {}
+                }
+                ring->workerWaiting.store (0, std::memory_order_relaxed);
+                continue;
+            }
             buffer.setSize (2, (int) n, false, false, true);
             for (unsigned i = 0; i < n; ++i)
                 for (int c = 0; c < 2; ++c)

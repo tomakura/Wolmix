@@ -169,7 +169,18 @@ enum MixWindow {
         var key = ""
         var effects = false
     }
+    private final class Delegate: NSObject, NSWindowDelegate {
+        func windowWillClose(_ notification: Notification) {
+            if let closed = notification.object as? NSWindow {
+                MixWindow.lastFrame = closed.frame
+                closed.contentViewController = nil
+            }
+            MixWindow.window = nil
+        }
+    }
     private static let selection = Selection()
+    private static let delegate = Delegate()
+    private static var lastFrame: NSRect?
     static var window: NSWindow?
     static func show(_ engine: AudioEngine, appKey: String = "") {
         selection.key = appKey
@@ -178,8 +189,13 @@ enum MixWindow {
             let panel = NSWindow(contentViewController: NSHostingController(rootView: MixEditor(engine: engine, selection: selection)))
             panel.title = "Wolmix · EQ & FX"
             panel.isReleasedWhenClosed = false
-            panel.setContentSize(NSSize(width: 960, height: 760))
-            panel.center()
+            panel.delegate = delegate
+            if let lastFrame {
+                panel.setFrame(lastFrame, display: false)
+            } else {
+                panel.setContentSize(NSSize(width: 960, height: 760))
+                panel.center()
+            }
             window = panel
         }
         NSApp.activate(ignoringOtherApps: true)

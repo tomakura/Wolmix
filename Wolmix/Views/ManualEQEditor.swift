@@ -320,8 +320,11 @@ struct FilterSymbol: Shape {
         return path
     }
 
-    /// Renders a template NSImage so macOS native Menu items display the filter shape crisply.
+    @MainActor private static var imageCache: [AutoEQFilter.FilterType: NSImage] = [:]
+
+    /// Renders a cached template NSImage so macOS native Menu items display the filter shape crisply.
     @MainActor static func menuImage(for type: AutoEQFilter.FilterType) -> NSImage {
+        if let cached = imageCache[type] { return cached }
         let size = NSSize(width: 20, height: 14)
         let image = NSImage(size: size, flipped: true) { rect in
             let inset = rect.insetBy(dx: 1.5, dy: 2)
@@ -350,6 +353,7 @@ struct FilterSymbol: Shape {
             return true
         }
         image.isTemplate = true
+        imageCache[type] = image
         return image
     }
 }
@@ -459,7 +463,7 @@ private struct ManualSpectrum: View {
     @State private var outputLeft = MeterEnvelope()
     @State private var outputRight = MeterEnvelope()
     @State private var clipUntil = Date.distantPast
-    @State private var host: NSView?
+    @State private var isWindowVisible = false
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -572,46 +576,37 @@ private struct ManualSpectrum: View {
             }
             .padding(EQPlot.insets)
         }
-        .background(WindowProbe(host: $host))
-        .task {
+        .background(VisibilityProbe(isVisible: $isWindowVisible))
+        .task(id: isWindowVisible) {
             let analyzer = processor.analyzer
-            defer { analyzer.stop() }
             preBins = []
             postBins = []
-            var running = false
+            guard isWindowVisible else {
+                analyzer.stop()
+                return
+            }
+            defer { analyzer.stop() }
+            _ = analyzer.takeStereoInputPeaks()
+            _ = analyzer.takeStereoOutputPeaks()
+            inputLeft = MeterEnvelope()
+            inputRight = MeterEnvelope()
+            outputLeft = MeterEnvelope()
+            outputRight = MeterEnvelope()
+            analyzer.start()
             while !Task.isCancelled {
-                let visible = host?.window?.occlusionState.contains(.visible) == true && host?.isHiddenOrHasHiddenAncestor == false
-                if running != visible {
-                    preBins = []
-                    postBins = []
-                    if visible {
-                        _ = analyzer.takeStereoInputPeaks()
-                        _ = analyzer.takeStereoOutputPeaks()
-                        inputLeft = MeterEnvelope()
-                        inputRight = MeterEnvelope()
-                        outputLeft = MeterEnvelope()
-                        outputRight = MeterEnvelope()
-                        analyzer.start()
-                    } else {
-                        analyzer.stop()
-                    }
-                    running = visible
+                let inStereo = analyzer.takeStereoInputPeaks()
+                let outStereo = analyzer.takeStereoOutputPeaks()
+                inputLeft.advance(amplitude: inStereo.x, seconds: 0.033)
+                inputRight.advance(amplitude: inStereo.y, seconds: 0.033)
+                outputLeft.advance(amplitude: outStereo.x, seconds: 0.033)
+                outputRight.advance(amplitude: outStereo.y, seconds: 0.033)
+                if let pair = analyzer.spectrumPair() {
+                    preBins = pair.pre
+                    postBins = pair.post
                 }
-                if visible {
-                    let inStereo = analyzer.takeStereoInputPeaks()
-                    let outStereo = analyzer.takeStereoOutputPeaks()
-                    inputLeft.advance(amplitude: inStereo.x, seconds: 0.033)
-                    inputRight.advance(amplitude: inStereo.y, seconds: 0.033)
-                    outputLeft.advance(amplitude: outStereo.x, seconds: 0.033)
-                    outputRight.advance(amplitude: outStereo.y, seconds: 0.033)
-                    if let pair = analyzer.spectrumPair() {
-                        preBins = pair.pre
-                        postBins = pair.post
-                    }
-                    if analyzer.takeClip() { clipUntil = Date().addingTimeInterval(1) }
-                    else if clipUntil != .distantPast && clipUntil < Date() { clipUntil = .distantPast }
-                }
-                do { try await Task.sleep(for: .milliseconds(visible ? 33 : 200)) }
+                if analyzer.takeClip() { clipUntil = Date().addingTimeInterval(1) }
+                else if clipUntil != .distantPast && clipUntil < Date() { clipUntil = .distantPast }
+                do { try await Task.sleep(for: .milliseconds(33)) }
                 catch { return }
             }
         }
@@ -666,14 +661,73 @@ private struct ManualSpectrum: View {
         .frame(width: 84, height: 8)
     }
 
-    private struct WindowProbe: NSViewRepresentable {
-        @Binding var host: NSView?
-        func makeNSView(context: Context) -> NSView {
-            let view = NSView()
-            DispatchQueue.main.async { host = view }
+    /// Event-driven visibility probe (zero polling when hidden or occluded).
+    private struct VisibilityProbe: NSViewRepresentable {
+        @Binding var isVisible: Bool
+
+        func makeNSView(context: Context) -> ProbeView {
+            let view = ProbeView()
+            view.onChange = { visible in
+                DispatchQueue.main.async {
+                    if isVisible != visible { isVisible = visible }
+                }
+            }
             return view
         }
-        func updateNSView(_ nsView: NSView, context: Context) {}
+
+        func updateNSView(_ nsView: ProbeView, context: Context) {
+            nsView.onChange = { visible in
+                DispatchQueue.main.async {
+                    if isVisible != visible { isVisible = visible }
+                }
+            }
+            nsView.refresh()
+        }
+
+        static func dismantleNSView(_ nsView: ProbeView, coordinator: ()) {
+            nsView.teardown()
+        }
+
+        final class ProbeView: NSView {
+            var onChange: ((Bool) -> Void)?
+            private var observers: [NSObjectProtocol] = []
+
+            override func viewDidMoveToWindow() {
+                super.viewDidMoveToWindow()
+                teardown()
+                if let window {
+                    let center = NotificationCenter.default
+                    let names: [NSNotification.Name] = [
+                        NSWindow.didChangeOcclusionStateNotification,
+                        NSWindow.didMiniaturizeNotification,
+                        NSWindow.didDeminiaturizeNotification,
+                        NSWindow.willCloseNotification
+                    ]
+                    observers = names.map { name in
+                        center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                            MainActor.assumeIsolated { self?.refresh() }
+                        }
+                    }
+                }
+                refresh()
+            }
+
+            func refresh() {
+                let visible = window?.occlusionState.contains(.visible) == true && !isHiddenOrHasHiddenAncestor
+                onChange?(visible)
+            }
+
+            func teardown() {
+                for observer in observers {
+                    NotificationCenter.default.removeObserver(observer)
+                }
+                observers.removeAll()
+            }
+
+            deinit {
+                MainActor.assumeIsolated { teardown() }
+            }
+        }
     }
 }
 
@@ -683,12 +737,19 @@ struct EQPlot {
     let rate: Double
     let headroomDB: Double
     let coefficients: [Double]
+    let activeBandIndices: [Int]
     var upper: Double { min(20_000, rate / 2 - 1) }
 
     init(profile: AutoEQProfile, rate: Double, headroomDB: Double = 0) {
         self.profile = profile
         self.rate = rate
         self.headroomDB = headroomDB
+        var activeIndices: [Int] = []
+        activeIndices.reserveCapacity(profile.filters.count)
+        for i in profile.filters.indices where profile.filters[i].disabled != true {
+            activeIndices.append(i)
+        }
+        activeBandIndices = activeIndices
         let bands = profile.manualBands(sampleRate: rate)
         coefficients = BiquadMath.coefficientsForAutoEQFilters(
             bands, sampleRate: rate, profileOptimizedRate: rate)
@@ -709,6 +770,20 @@ struct EQPlot {
             db += 10 * log10(power(k[i], k[i+1], k[i+2]) / power(1, k[i+3], k[i+4]))
         }
         return db
+    }
+
+    /// Evaluates a single active biquad section directly from precomputed `coefficients` (zero allocations).
+    private func sectionResponse(sectionIndex: Int, cosW c: Double, sinW s: Double) -> Double {
+        let j = sectionIndex * 5
+        guard j + 4 < coefficients.count else { return 0 }
+        let k = coefficients
+        let numReal = (k[j] + k[j+2]) * c + k[j+1]
+        let numImag = (k[j] - k[j+2]) * s
+        let denReal = (1.0 + k[j+4]) * c + k[j+3]
+        let denImag = (1.0 - k[j+4]) * s
+        let numPow = max(1e-24, numReal * numReal + numImag * numImag)
+        let denPow = max(1e-24, denReal * denReal + denImag * denImag)
+        return 10 * log10(numPow / denPow)
     }
 
     func point(_ band: AutoEQFilter, _ size: CGSize) -> CGPoint {
@@ -792,25 +867,37 @@ struct EQPlot {
                     grid(CGPoint(x: x, y: 0), CGPoint(x: x, y: size.height))
                 }
             }
-            for i in profile.filters.indices where profile.filters[i].disabled != true {
-                var single = AutoEQProfile.manualDefault
-                single.filters = [profile.filters[i]]
-                let plot = EQPlot(profile: single, rate: rate)
+            // Precompute trig table once for both individual band fills and composite curve.
+            let widthInt = max(1, Int(size.width))
+            let logSpan = log(upper / 20)
+            let twoPiOverRate = 2 * Double.pi / rate
+            var cosTable = [Double](repeating: 0, count: widthInt + 1)
+            var sinTable = [Double](repeating: 0, count: widthInt + 1)
+            for x in 0...widthInt {
+                let w = twoPiOverRate * (20 * exp(logSpan * Double(x) / size.width))
+                cosTable[x] = cos(w)
+                sinTable[x] = sin(w)
+            }
+            for (sectionIdx, bandIdx) in activeBandIndices.enumerated() {
                 var shape = Path()
                 shape.move(to: CGPoint(x: 0, y: size.height / 2))
-                for x in stride(from: 0, through: Int(size.width), by: 2) {
-                    let db = plot.response(20 * pow(upper / 20, Double(x) / size.width))
+                for x in stride(from: 0, through: widthInt, by: 2) {
+                    let db = sectionResponse(sectionIndex: sectionIdx, cosW: cosTable[x], sinW: sinTable[x])
                     shape.addLine(to: CGPoint(x: Double(x), y: size.height * (0.5 - min(24, max(-24, db)) / 48)))
                 }
                 shape.addLine(to: CGPoint(x: size.width, y: size.height / 2))
                 shape.closeSubpath()
-                ctx.fill(shape, with: .color(Self.tint(i).opacity(i == selected ? 0.32 : 0.13)))
+                ctx.fill(shape, with: .color(Self.tint(bandIdx).opacity(bandIdx == selected ? 0.32 : 0.13)))
             }
             var line = Path()
-            for i in 0...Int(size.width) {
-                let db = response(20 * pow(upper / 20, Double(i) / size.width))
-                let p = CGPoint(x: Double(i), y: size.height * (0.5 - min(24, max(-24, db)) / 48))
-                if i == 0 { line.move(to: p) } else { line.addLine(to: p) }
+            let baseDB = Double(profile.preampDB) + headroomDB
+            for x in 0...widthInt {
+                var db = baseDB
+                for sectionIdx in activeBandIndices.indices {
+                    db += sectionResponse(sectionIndex: sectionIdx, cosW: cosTable[x], sinW: sinTable[x])
+                }
+                let p = CGPoint(x: Double(x), y: size.height * (0.5 - min(24, max(-24, db)) / 48))
+                if x == 0 { line.move(to: p) } else { line.addLine(to: p) }
             }
             ctx.stroke(line, with: .color(.white.opacity(0.94)), lineWidth: 2)
             for i in profile.filters.indices.filter({ $0 != selected }) + [selected] where profile.filters.indices.contains(i) {

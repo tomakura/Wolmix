@@ -17,7 +17,9 @@ final class MixStrip: @unchecked Sendable {
     }
     private let bypass = Atomic<Bool>(false)
     private let delay = Atomic<Int>(0)
-    private let history = UnsafeMutablePointer<SIMD2<Float>>.allocate(capacity: 65536)
+    // Allocated on-demand from the control thread only when FX latency compensation (>0 frames) is requested.
+    private let delayLine = Atomic<UnsafeMutableRawPointer?>(nil)
+    private var delayStorage: UnsafeMutablePointer<SIMD2<Float>>?
     private var cursor = 0
     private var current: Float = 0
     private let step: Float
@@ -48,13 +50,23 @@ final class MixStrip: @unchecked Sendable {
         graphic = EQProcessor(sampleRate: rate)
         correction = AutoEQProcessor(sampleRate: rate)
         manual = ManualEQProcessor(sampleRate: rate)
-        history.initialize(repeating: .zero, count: 65536)
     }
 
-    deinit { history.deallocate() }
+    deinit { delayStorage?.deallocate() }
     var level: Float { peak.load(ordering: .relaxed) }
     var latency: Int { bypass.load(ordering: .relaxed) ? 0 : effects.latencyFrames }
-    func compensate(_ frames: Int) { delay.store(min(65535, max(0, frames)), ordering: .releasing) }
+    var hasAllocatedDelayBuffer: Bool { delayLine.load(ordering: .relaxed) != nil }
+
+    func compensate(_ frames: Int) {
+        let clamped = min(65535, max(0, frames))
+        if clamped > 0 && delayStorage == nil {
+            let ptr = UnsafeMutablePointer<SIMD2<Float>>.allocate(capacity: 65536)
+            ptr.initialize(repeating: .zero, count: 65536)
+            delayStorage = ptr
+            delayLine.store(UnsafeMutableRawPointer(ptr), ordering: .releasing)
+        }
+        delay.store(clamped, ordering: .releasing)
+    }
 
     func update(gain: Float, bypassed: Bool, eq: EQSettings = .flat, auto: AutoEQProfile? = nil,
                 usePreamp: Bool = true, profile: AutoEQProfile?,
@@ -102,18 +114,33 @@ final class MixStrip: @unchecked Sendable {
         }
         let requested = target.load(ordering: .acquiring)
         let offset = delay.load(ordering: .acquiring)
+        let rawHistory = delayLine.load(ordering: .acquiring)
         var high = SIMD2<Float>.zero
-        for i in 0..<frames {
-            let pair = SIMD2(ptr[2*i], ptr[2*i+1])
-            history[cursor] = pair
-            let samples = history[(cursor - offset) & 65535]
-            cursor = (cursor + 1) & 65535
-            current = requested == 0 ? 0 : current + min(step, max(-step, requested - current))
-            for c in 0..<2 {
-                let sample = samples[c] * current
-                let value = sample.isFinite ? sample : 0
-                high[c] = max(high[c], abs(value))
-                ptr[2*i+c] = master ? SoftLimiter.apply(value) : value
+        if let rawHistory {
+            let history = rawHistory.assumingMemoryBound(to: SIMD2<Float>.self)
+            for i in 0..<frames {
+                let pair = SIMD2(ptr[2*i], ptr[2*i+1])
+                history[cursor] = pair
+                let samples = history[(cursor - offset) & 65535]
+                cursor = (cursor + 1) & 65535
+                current = requested == 0 ? 0 : current + min(step, max(-step, requested - current))
+                for c in 0..<2 {
+                    let sample = samples[c] * current
+                    let value = sample.isFinite ? sample : 0
+                    high[c] = max(high[c], abs(value))
+                    ptr[2*i+c] = master ? SoftLimiter.apply(value) : value
+                }
+            }
+        } else {
+            for i in 0..<frames {
+                let samples = SIMD2(ptr[2*i], ptr[2*i+1])
+                current = requested == 0 ? 0 : current + min(step, max(-step, requested - current))
+                for c in 0..<2 {
+                    let sample = samples[c] * current
+                    let value = sample.isFinite ? sample : 0
+                    high[c] = max(high[c], abs(value))
+                    ptr[2*i+c] = master ? SoftLimiter.apply(value) : value
+                }
             }
         }
         peak.store(max(high.x, high.y), ordering: .relaxed)
