@@ -22,10 +22,11 @@ struct AppRowControlsTests {
 
     @Test("複数出力は未選択時の消音と切断中の機器を明示し、他の選択を保持する")
     func multipleOutputs() {
-        #expect(controls(mode: .multi).outputName == "未選択（消音）")
+        #expect(controls(mode: .multi).outputName == String(localized: "未選択（消音）"))
         var result: Set<String> = []
         let row = controls(mode: .multi, selected: ["a", "offline"], onDevicesSelected: { result = $0 })
-        #expect(row.outputName == "内蔵、未接続 1台")
+        #expect(row.outputName.contains("内蔵"))
+        #expect(row.outputName.contains(String(localized: "未接続 \(1)台")))
         row.selection(for: "b").wrappedValue = true
         #expect(result == ["a", "b", "offline"])
         row.selection(for: "a").wrappedValue = false

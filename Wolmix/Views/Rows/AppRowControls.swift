@@ -153,20 +153,20 @@ struct AppRowControls: View {
         switch deviceSelectionMode {
         case .single:
             let uid = isFollowingDefault ? defaultDeviceUID : selectedDeviceUID
-            return devices.first { $0.uid == uid }?.name ?? "未接続"
+            return devices.first { $0.uid == uid }?.name ?? String(localized: "未接続")
         case .multi:
-            guard !selectedDeviceUIDs.isEmpty else { return "未選択（消音）" }
+            guard !selectedDeviceUIDs.isEmpty else { return String(localized: "未選択（消音）") }
             var names = devices.filter { selectedDeviceUIDs.contains($0.uid) }.map(\.name)
             let missing = selectedDeviceUIDs.count - names.count
-            if missing > 0 { names.append("未接続 \(missing)台") }
-            return names.joined(separator: "、")
+            if missing > 0 { names.append(String(localized: "未接続 \(missing)台")) }
+            return names.joined(separator: Locale.current.language.languageCode == "ja" ? "、" : ", ")
         }
     }
 
     private var outputMenu: some View {
         let name = outputName
         let follows = deviceSelectionMode == .single && isFollowingDefault
-        let detail = follows ? "システム既定（\(name)）" : name
+        let detail = follows ? String(localized: "システム既定（\(name)）") : name
         return Menu {
             Picker("出力モード", selection: Binding(get: { deviceSelectionMode }, set: onDeviceModeChange)) {
                 Text("単一出力").tag(DeviceSelectionMode.single)
@@ -175,7 +175,7 @@ struct AppRowControls: View {
             .pickerStyle(.inline)
             Divider()
             if deviceSelectionMode == .single {
-                let systemName = devices.first { $0.uid == defaultDeviceUID }?.name ?? "未接続"
+                let systemName = devices.first { $0.uid == defaultDeviceUID }?.name ?? String(localized: "未接続")
                 Toggle("システム既定（\(systemName)）", isOn: Binding(
                     get: { follows }, set: { _ in onSelectFollowDefault() }
                 ))
