@@ -40,6 +40,7 @@ struct AboutTab: View {
             Spacer()
 
             UpdatesTab().padding(.bottom, 24)
+            Divider().padding(.horizontal, 32).padding(.bottom, 16)
 
             HStack(spacing: 8) {
                 AboutLinkChip(
@@ -48,7 +49,7 @@ struct AboutTab: View {
                     hoverIcon: "heart.fill",
                     hoverColor: .pink,
                     url: DesignTokens.Links.support,
-                    isPrimary: true
+                    isPrimary: false
                 )
                 AboutLinkChip(
                     label: "Wolmix · GitHub",

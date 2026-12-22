@@ -8,41 +8,71 @@ struct PluginChainView: View {
     @State private var message = ""
 
     var body: some View {
-        GroupBox("AU / VST3") {
-            VStack(alignment: .leading, spacing: 8) {
+        HStack(alignment: .top, spacing: 20) {
+            VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    TextField("エフェクトを検索", text: $query)
-                    Menu("追加") {
-                        ForEach(catalog.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }) { item in
-                            Button("\(item.name) (\(item.format))") { slots.append(item.slot) }
-                        }
-                    }.disabled(catalog.isEmpty || busy)
-                    Button("スキャン") { scan() }.disabled(busy)
-                    if UserDefaults.standard.stringArray(forKey: PluginHost.quarantineKey)?.isEmpty == false {
-                        Button("隔離を解除して再試行") { scan(retry: true) }.disabled(busy)
-                    }
+                    Text("エフェクト一覧").font(.headline)
+                    Spacer()
                     if busy { ProgressView().controlSize(.small) }
+                    Button("スキャン") { scan() }.disabled(busy)
                 }
-                if slots.isEmpty && !busy && message.isEmpty {
-                    Text(catalog.isEmpty ? LocalizedStringKey("スキャンして利用可能なエフェクトを探します。") :
-                        LocalizedStringKey("追加したエフェクトは上から順に処理されます。"))
-                        .font(.callout).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity).padding(.vertical, 32)
+                if UserDefaults.standard.stringArray(forKey: PluginHost.quarantineKey)?.isEmpty == false {
+                    Button("隔離を解除して再試行") { scan(retry: true) }.disabled(busy)
                 }
                 if !message.isEmpty {
                     Text(message).font(.caption).textSelection(.enabled)
                 }
+                if catalog.isEmpty {
+                    Text("スキャンして利用可能なエフェクトを探します。")
+                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    TextField("エフェクトを検索", text: $query)
+                    let matches = catalog.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
+                    if matches.isEmpty { Text("一致するエフェクトがありません").foregroundStyle(.secondary) }
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(matches) { item in
+                                Button { slots.append(item.slot) } label: {
+                                    HStack {
+                                        Text(item.name).lineLimit(1).help(item.name)
+                                        Spacer()
+                                        Text(item.format).font(.caption).foregroundStyle(.secondary)
+                                        Image(systemName: "plus").foregroundStyle(Color.accentColor)
+                                    }.padding(.vertical, 8).contentShape(Rectangle())
+                                }.buttonStyle(.plain).disabled(busy).help("エフェクトを追加")
+                                Divider()
+                            }
+                        }
+                    }.frame(height: 360)
+                }
+            }.frame(width: 258, alignment: .leading)
+            Divider()
+            VStack(alignment: .leading, spacing: 12) {
+                Text("処理順").font(.headline).frame(height: 24)
+                Divider()
+                if slots.isEmpty {
+                    VStack(spacing: 10) {
+                        Image(systemName: "waveform.path").font(.largeTitle)
+                        Text("左の一覧からエフェクトを追加してください。")
+                        Text("追加したエフェクトは上から順に処理されます。").font(.caption)
+                    }.foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 240)
+                }
                 ForEach(slots) { slot in
                     if let index = slots.firstIndex(where: { $0.id == slot.id }) {
-                        row(slot, index)
+                        HStack {
+                            Text(String(index + 1)).monospacedDigit().foregroundStyle(.secondary)
+                                .frame(width: 22)
+                            row(slot, index)
+                        }
+                        Divider()
                     }
                 }
                 if !slots.isEmpty {
                     Text("設定画面を閉じると変更が保存されます。")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-            }.padding(4)
-        }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }.padding(6)
     }
 
     private func row(_ slot: PluginSlot, _ index: Int) -> some View {

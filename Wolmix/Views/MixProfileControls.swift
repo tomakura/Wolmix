@@ -25,7 +25,7 @@ struct MixProfileControls: View {
         let book = store.mixBook
         let otherDevices = book.devices.keys.filter { $0 != uid }.sorted()
         let replacement = book.devices[uid]?.first { $0.id != slot.id }
-        Menu("その他") {
+        Menu("プロファイル管理") {
                 Button("新規") { label = ""; action = .create }
                 Button("複製") { label = slot.name; action = .duplicate }
                 Button("改名") { label = slot.name; action = .rename }

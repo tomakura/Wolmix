@@ -1,6 +1,294 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "音量キーを使う場合は「許可」を押し、システム設定のアクセシビリティでWolmixをオンにします。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To use the volume keys, click Grant and enable Wolmix under Accessibility in System Settings."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音量キーを使う場合は「許可」を押し、システム設定のアクセシビリティでWolmixをオンにします。"
+          }
+        }
+      }
+    },
+    "画面の映像やマイクの音は取得しません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wolmix does not capture your screen or microphone."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面の映像やマイクの音は取得しません。"
+          }
+        }
+      }
+    },
+    "プロファイルごとに保存される音量補正です。機器の音量は変わりません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjust the level for this profile without changing device volume."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロファイルごとに保存される音量補正です。機器の音量は変わりません。"
+          }
+        }
+      }
+    },
+    "出力": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Output"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出力"
+          }
+        }
+      }
+    },
+    "入力": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Input"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入力"
+          }
+        }
+      }
+    },
+    "プロファイル管理": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profiles"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロファイル管理"
+          }
+        }
+      }
+    },
+    "上下にドラッグして調整。Shiftで微調整、ダブルクリックで0 dBに戻します。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag vertically to adjust. Hold Shift for fine control, or double-click to reset to 0 dB."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上下にドラッグして調整。Shiftで微調整、ダブルクリックで0 dBに戻します。"
+          }
+        }
+      }
+    },
+    "ステレオレベル": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stereo level"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ステレオレベル"
+          }
+        }
+      }
+    },
+    "上段は左、下段は右。目盛りは−60〜0 dBFS、縦線はピークです。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left above right, −60 to 0 dBFS. Vertical lines mark peaks."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上段は左、下段は右。目盛りは−60〜0 dBFS、縦線はピークです。"
+          }
+        }
+      }
+    },
+    "アプリごとに音量を調整": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Control app volumes"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アプリごとに音量を調整"
+          }
+        }
+      }
+    },
+    "アプリの音量調整とレベル表示には、システム音声の収録許可が必要です。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow system audio recording to adjust individual apps and see their levels."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アプリの音量調整とレベル表示には、システム音声の収録許可が必要です。"
+          }
+        }
+      }
+    },
+    "Adjust the width and spacing of the mixer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjust the width and spacing of the mixer."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ミキサーの横幅と項目の間隔を調整します。"
+          }
+        }
+      }
+    },
+    "エフェクト一覧": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effect library"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エフェクト一覧"
+          }
+        }
+      }
+    },
+    "処理順": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Processing order"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "処理順"
+          }
+        }
+      }
+    },
+    "一致するエフェクトがありません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching effects"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一致するエフェクトがありません"
+          }
+        }
+      }
+    },
+    "エフェクトを追加": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add an effect"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エフェクトを追加"
+          }
+        }
+      }
+    },
+    "左の一覧からエフェクトを追加してください。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add an effect from the library on the left."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左の一覧からエフェクトを追加してください。"
+          }
+        }
+      }
+    },
+    "エフェクトを追加すると、ここに処理順が表示されます。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add effects to see their processing order here."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エフェクトを追加すると、ここに処理順が表示されます。"
+          }
+        }
+      }
+    },
     "ミキサー": {
       "localizations": {
         "en": {

@@ -75,9 +75,6 @@ struct MenuBarPopupView: View {
     @State var showDevices = false
     @State private var editingDevices = false
 
-    /// Namespace for device toggle animation
-    @Namespace private var deviceToggleNamespace
-
     @State private var navModel = PopupKeyboardNavModel()
     /// Logical keyboard-nav selection. Plain @State (not @FocusState) so reads
     /// and writes are synchronous within a single event handler — using
@@ -110,7 +107,7 @@ struct MenuBarPopupView: View {
                 Picker("Wolmix", selection: $showDevices) {
                     Text("ミキサー").tag(false)
                     Text("Devices").tag(true)
-                }.labelsHidden().pickerStyle(.segmented).frame(width: 196)
+                }.labelsHidden().pickerStyle(.segmented).fixedSize()
                 Spacer()
                 if showDevices || permission.status == .authorized { editPriorityButton }
                 settingsButton
@@ -122,15 +119,18 @@ struct MenuBarPopupView: View {
                     Spacer()
                     if isEditingDevicePriority {
                         Text("Drag or type a number to set priority").font(.caption).foregroundStyle(.secondary)
-                    } else {
-                        defaultDevicesStatus
+                    } else if let uid = currentDefaultDeviceUID(),
+                              let device = (showingInputDevices ? sortedInputDevices : sortedDevices)
+                                .first(where: { $0.uid == uid }) {
+                        Label(device.name, systemImage: "checkmark.circle.fill")
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
             } else {
                 let book = audioEngine.settingsManager.mixBook
                 if let uid = book.current, let device = audioEngine.outputDevices.first(where: { $0.uid == uid }),
                    let slot = book.active(uid) {
-                    MixControls(engine: audioEngine, device: device, slot: slot).id(slot.id)
+                    MixControls(engine: audioEngine, device: device, slot: slot, isVisible: isPopupVisible).id(slot.id)
                     Divider()
                 }
             }
@@ -386,117 +386,11 @@ struct MenuBarPopupView: View {
         }
     }
 
-    // MARK: - Default Devices Status
-
-    /// Name of the current default output device
-    private var defaultOutputDeviceName: String {
-        guard let uid = deviceVolumeMonitor.defaultDeviceUID,
-              let device = sortedDevices.first(where: { $0.uid == uid }) else {
-            return String(localized: "No Output")
-        }
-        return device.name
-    }
-
-    /// Name of the current default input device
-    private var defaultInputDeviceName: String {
-        guard let uid = deviceVolumeMonitor.defaultInputDeviceUID,
-              let device = sortedInputDevices.first(where: { $0.uid == uid }) else {
-            return String(localized: "No Input")
-        }
-        return device.name
-    }
-
-    /// Subtle display of both default devices in header
-    private var defaultDevicesStatus: some View {
-        HStack(spacing: DesignTokens.Spacing.xs) {
-            // Output device
-            HStack(spacing: 3) {
-                Image(systemName: "speaker.wave.2.fill")
-                    .font(.system(size: 9))
-                Text(defaultOutputDeviceName)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-
-            // Separator
-            Text("·")
-
-            // Input device
-            HStack(spacing: 3) {
-                Image(systemName: "mic.fill")
-                    .font(.system(size: 9))
-                Text(defaultInputDeviceName)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-        }
-        .font(.system(size: 11))
-        .foregroundStyle(DesignTokens.Colors.textSecondary)
-    }
-
-    // MARK: - Device Toggle
-
-    /// Icon-only pill toggle for switching between Output and Input devices
     private var deviceTabsHeader: some View {
-        let iconSize: CGFloat = 13
-        let buttonSize: CGFloat = 26
-
-        return HStack(spacing: 2) {
-            // Output (speaker) button
-            Button {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
-                    showingInputDevices = false
-                }
-            } label: {
-                Image(systemName: "speaker.wave.2.fill")
-                    .font(.system(size: iconSize, weight: .medium))
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(showingInputDevices ? DesignTokens.Colors.textTertiary : DesignTokens.Colors.textPrimary)
-                    .frame(width: buttonSize, height: buttonSize)
-                    .background {
-                        if !showingInputDevices {
-                            RoundedRectangle(cornerRadius: DesignTokens.Dimensions.buttonRadius)
-                                .fill(DesignTokens.Colors.glassFillStrong)
-                                .matchedGeometryEffect(id: "deviceToggle", in: deviceToggleNamespace)
-                        }
-                    }
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Output Devices")
-
-            // Input (mic) button
-            Button {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
-                    showingInputDevices = true
-                }
-            } label: {
-                Image(systemName: "mic.fill")
-                    .font(.system(size: iconSize, weight: .medium))
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(showingInputDevices ? DesignTokens.Colors.textPrimary : DesignTokens.Colors.textTertiary)
-                    .frame(width: buttonSize, height: buttonSize)
-                    .background {
-                        if showingInputDevices {
-                            RoundedRectangle(cornerRadius: DesignTokens.Dimensions.buttonRadius)
-                                .fill(DesignTokens.Colors.glassFillStrong)
-                                .matchedGeometryEffect(id: "deviceToggle", in: deviceToggleNamespace)
-                        }
-                    }
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Input Devices")
-        }
-        .padding(3)
-        .background(
-            RoundedRectangle(cornerRadius: DesignTokens.Dimensions.buttonRadius + 3)
-                .fill(DesignTokens.Colors.glassFill)
-                .overlay(
-                    RoundedRectangle(cornerRadius: DesignTokens.Dimensions.buttonRadius + 3)
-                        .strokeBorder(DesignTokens.Colors.glassRowBorder, lineWidth: 0.5)
-                )
-        )
+        Picker("Devices", selection: $showingInputDevices) {
+            Text("出力").tag(false)
+            Text("入力").tag(true)
+        }.pickerStyle(.segmented).labelsHidden().frame(width: 126)
     }
 
     // MARK: - Subviews
@@ -876,10 +770,9 @@ struct MenuBarPopupView: View {
                 return editing == current.current && editing.flatMap { current.selected[$0] } == profile
             }
             if !routed { Text("別の出力に送信中").font(.caption).foregroundStyle(.secondary) }
-            AppRowWithLevelPolling(
+            AppRow(
                 app: app,
                 volume: audioEngine.getVolume(for: app),
-                isMuted: audioEngine.getMute(for: app),
                 devices: sortedDevices,
                 deviceIconOverrides: audioEngine.settingsManager.deviceIconOverrides,
                 selectedDeviceUID: deviceUID,
@@ -887,13 +780,15 @@ struct MenuBarPopupView: View {
                 isFollowingDefault: audioEngine.isFollowingDefault(for: app),
                 defaultDeviceUID: deviceVolumeMonitor.defaultDeviceUID,
                 deviceSelectionMode: audioEngine.getDeviceSelectionMode(for: app),
+                isMuted: audioEngine.getMute(for: app),
                 boost: audioEngine.getBoost(for: app),
                 onBoostChange: { boost in
                     guard canEdit() else { return }
                     audioEngine.setBoost(for: app, to: boost)
                 },
-                getAudioLevel: { audioEngine.getAudioLevel(for: app) },
-                isPopupVisible: isPopupVisible,
+                meter: isPopupVisible && routed ? MeterSource(uid: editing ?? "") {
+                    audioEngine.takeAppPeaks(pid: app.id, uid: editing ?? "")
+                } : nil,
                 onVolumeChange: { volume in
                     guard canEdit() else { return }
                     audioEngine.setVolume(for: app, to: volume)
@@ -1531,7 +1426,6 @@ struct MenuBarPopupView: View {
                 AppRow(
                     app: app,
                     volume: Float.random(in: 0.5...1.5),
-                    audioLevel: Float.random(in: 0...0.7),
                     devices: MockData.sampleDevices,
                     selectedDeviceUID: MockData.sampleDevices[0].uid,
                     isMuted: false,

@@ -142,7 +142,7 @@ struct DeviceRow: View {
     private var deviceHeader: some View {
         HStack(spacing: DesignTokens.Spacing.sm) {
             // Tinted badge replaces the prior leading RadioButton.
-            // Selection is now signalled by accent-colored gradient on the
+            // Selection is now signalled by a checkmark on the
             // badge plus bold device name; the row-level gesture in `body`
             // handles tap-to-set-default.
             DeviceBadge(icon: displayIcon, isSelected: isDefault)
@@ -151,6 +151,8 @@ struct DeviceRow: View {
             HStack(spacing: DesignTokens.Spacing.xs) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(device.name)
+                        .fontWeight(isDefault ? .semibold : .regular)
+                        .accessibilityAddTraits(isDefault ? .isSelected : [])
                         .font(DesignTokens.Typography.rowName)
                         .lineLimit(1)
                         .help(device.name)

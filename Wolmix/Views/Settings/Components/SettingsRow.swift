@@ -19,13 +19,13 @@ struct SettingsRow<Trailing: View>: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 16) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(LocalizedStringKey(title))
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(DesignTokens.Colors.textPrimary)
                 if let description {
                     Text(LocalizedStringKey(description))
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }

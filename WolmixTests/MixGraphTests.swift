@@ -32,6 +32,35 @@ struct MixGraphTests {
         #expect(b.suffix(2048).max() == 0.25)
     }
 
+    @Test func stereoMeterRetainsTransientsUntilRead() {
+        let strip = MixStrip(rate: 48000, master: false)
+        strip.update(gain: 0.5, bypassed: false, profile: nil, plugins: [])
+        var block = [Float](repeating: 0, count: 1024)
+        block[1000] = -1
+        block[1001] = 0.125
+        strip.render(&block, frames: 512)
+        block[1000] = 0
+        block[1001] = -0.5
+        strip.render(&block, frames: 512)
+        #expect(strip.takePeaks() == SIMD2<Float>(0.5, 0.25))
+        #expect(strip.takePeaks() == .zero)
+        strip.update(gain: 0, bypassed: false, profile: nil, plugins: [])
+        strip.render(&block, frames: 512)
+        #expect(strip.takePeaks() == .zero)
+    }
+
+    @Test func meterScaleAndRelease() {
+        var meter = MeterEnvelope()
+        meter.advance(amplitude: 0.1, seconds: 0.03)
+        #expect(abs(meter.level - 2.0 / 3) < 0.001)
+        meter.advance(amplitude: 2, seconds: 0.03)
+        #expect(meter.peak == 1)
+        meter.advance(amplitude: 0, seconds: 0.5)
+        #expect(meter.peak == 1 && meter.level < 1)
+        meter.advance(amplitude: .nan, seconds: 4)
+        #expect(meter.peak == 0 && meter.level == 0)
+    }
+
     @Test func compensatedImpulseAcrossBlocks() {
         let strip = MixStrip(rate: 48000, master: false)
         strip.update(gain: 1, bypassed: false, profile: nil, plugins: [])

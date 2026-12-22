@@ -1,0 +1,109 @@
+import SwiftUI
+
+struct EQDialScale {
+    let limits: ClosedRange<Double>
+
+    func fraction(_ value: Double) -> Double {
+        let lo = limits.lowerBound, hi = limits.upperBound
+        if lo < 0 && hi > 0 {
+            return 0.5 + 0.5 * value / (value < 0 ? -lo : hi)
+        }
+        return lo > 0 ? log(value / lo) / log(hi / lo) : (value - lo) / (hi - lo)
+    }
+
+    func arc(_ value: Double) -> ClosedRange<Double> {
+        let origin = limits.lowerBound < 0 ? fraction(0) : 0
+        let end = fraction(value)
+        return (min(origin, end) * 0.75)...(max(origin, end) * 0.75)
+    }
+
+    func value(_ position: Double) -> Double {
+        let t = max(0, min(1, position))
+        let lo = limits.lowerBound, hi = limits.upperBound
+        if lo < 0 && hi > 0 {
+            return (2 * t - 1) * (t < 0.5 ? -lo : hi)
+        }
+        return lo > 0 ? lo * pow(hi / lo, t) : lo + t * (hi - lo)
+    }
+}
+
+struct GainControl: View {
+    let title: LocalizedStringKey
+    @Binding var value: Float
+    let limits: ClosedRange<Double>
+
+    var body: some View {
+        EQDial(unit: "dB", value: Binding(get: { Double(value) }, set: { proposed in
+            if proposed.isFinite {
+                value = Float(min(limits.upperBound, max(limits.lowerBound, proposed)))
+            }
+        }), limits: limits, tint: .cyan, title: title)
+        .help("上下にドラッグして調整。Shiftで微調整、ダブルクリックで0 dBに戻します。")
+    }
+}
+
+struct EQDial: View {
+    let unit: String
+    @Binding var value: Double
+    let limits: ClosedRange<Double>
+    let tint: Color
+    var title: LocalizedStringKey? = nil
+    private var compact: Bool { title != nil }
+    private var diameter: CGFloat { compact ? 34 : 56 }
+    private var stroke: CGFloat { compact ? 2 : 3 }
+    @State private var dragState: (origin: Double, travel: CGFloat)?
+
+    private var scale: EQDialScale { EQDialScale(limits: limits) }
+    private var fraction: Double { scale.fraction(value) }
+    private func adjust(_ position: Double) {
+        let proposed = scale.value(position)
+        value = unit == "dB" ? (proposed * 10).rounded() / 10 : proposed
+    }
+
+    var body: some View {
+        HStack(spacing: compact ? 9 : 12) {
+            ZStack {
+                Circle().trim(from: 0, to: 0.75).stroke(.primary.opacity(0.20), lineWidth: stroke)
+                    .rotationEffect(.degrees(135))
+                let arc = scale.arc(value)
+                Circle().trim(from: arc.lowerBound, to: arc.upperBound).stroke(tint, lineWidth: stroke)
+                    .rotationEffect(.degrees(135))
+                if limits.contains(0) {
+                    Rectangle().fill(.primary).frame(width: 1, height: 5).offset(y: -diameter / 2)
+                }
+                Circle().fill(.primary.opacity(0.12)).padding(compact ? 3 : 5)
+                Capsule().fill(.primary).frame(width: 2, height: diameter * 0.24).offset(y: -diameter / 4)
+                    .rotationEffect(.degrees(-135 + fraction * 270))
+            }.frame(width: diameter, height: diameter).contentShape(Circle())
+            .onTapGesture(count: 2) { value = limits.contains(0) ? 0 : (unit == "Hz" ? 1000 : 1) }
+            .gesture(DragGesture(minimumDistance: 1).onChanged { drag in
+                // Releasing Shift before the mouse must not cause a sudden gain jump.
+                if dragState == nil {
+                    dragState = (fraction, NSEvent.modifierFlags.contains(.shift) ? 900 : 180)
+                }
+                if let dragState { adjust(dragState.origin - drag.translation.height / dragState.travel) }
+            }.onEnded { _ in dragState = nil })
+            .accessibilityElement().accessibilityLabel(title.map { Text($0) } ?? Text(unit))
+            .accessibilityValue(Text(value.formatted()))
+            .accessibilityAdjustableAction { adjust(fraction + ($0 == .increment ? 0.01 : -0.01)) }
+            if let title {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.caption).foregroundStyle(.secondary)
+                    HStack(spacing: 3) {
+                        TextField(title, value: $value, format: .number.precision(.fractionLength(1)))
+                            .textFieldStyle(.plain).monospacedDigit().font(.body.weight(.medium))
+                            .fixedSize().frame(minWidth: 24).accessibilityLabel(Text(title))
+                        Text("dB").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(unit).font(.caption.bold()).foregroundStyle(tint)
+                    TextField(unit, value: $value, format: .number.grouping(.never).precision(.fractionLength(unit == "Q" ? 2 : (unit == "Hz" ? 0 : 1))))
+                        .textFieldStyle(.plain).font(.system(size: 17, weight: .medium, design: .monospaced))
+                        .frame(width: 84)
+                }
+            }
+        }
+    }
+}

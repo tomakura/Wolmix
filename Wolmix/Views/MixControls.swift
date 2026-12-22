@@ -29,6 +29,7 @@ struct MixControls: View {
     let engine: AudioEngine
     let device: AudioDevice
     let slot: MixSlot
+    var isVisible = true
     private var uid: String { device.uid }
     private var store: SettingsManager { engine.settingsManager }
 
@@ -50,48 +51,36 @@ struct MixControls: View {
             let software = tier == .software
             let volume = engine.deviceVolumeMonitor.volumes[device.id].map { VolumeMapping.sliderFraction(forSystemGain: $0, tier: tier) }
             let gain = binding(\.outputGainDB, Float.zero)
-            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 5) {
-                GridRow {
-                    Text(software ? LocalizedStringKey("ソフトウェア") : LocalizedStringKey("機器音量"))
-                    LiquidGlassSlider(value: Binding(get: { volume ?? 1 },
-                        set: { engine.deviceVolumeMonitor.setVolume(for: device.id, to: VolumeMapping.systemGain(forSliderFraction: $0, tier: tier)) }), in: 0...1).frame(height: 20)
-                        .accessibilityLabel(software ? Text("ソフトウェア音量") : Text("機器音量"))
-                        .disabled(!software && volume == nil)
-                    Text(volume.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? "—")
-                        .gridColumnAlignment(.trailing)
+            HStack(spacing: 10) {
+                Label(software ? LocalizedStringKey("ソフトウェア音量") : LocalizedStringKey("機器音量"),
+                      systemImage: "speaker.wave.2.fill").fixedSize()
+                VStack(spacing: 4) {
+                    LiquidGlassSlider(value: Binding(get: { volume ?? 1 }, set: {
+                        engine.deviceVolumeMonitor.setVolume(for: device.id,
+                            to: VolumeMapping.systemGain(forSliderFraction: $0, tier: tier))
+                    }))
+                    .accessibilityLabel(software ? Text("ソフトウェア音量") : Text("機器音量"))
+                    .disabled(!software && volume == nil)
+                    StereoMeter(source: isVisible ? MeterSource(uid: uid) {
+                        engine.strip(uid: uid, appKey: nil)?.takePeaks() ?? .zero
+                    } : nil)
                 }
-                GridRow {
-                    Text("出力ゲイン")
-                    LiquidGlassSlider(value: Binding(get: { Double(gain.wrappedValue) }, set: {
-                        gain.wrappedValue = Float(($0 * 2).rounded() / 2)
-                    }), in: -60...24).frame(height: 20).accessibilityLabel("出力ゲイン")
-                    HStack(spacing: 4) {
-                        TextField("dB", value: Binding(get: { gain.wrappedValue }, set: {
-                            if $0.isFinite { gain.wrappedValue = min(24, max(-60, $0)) }
-                        }), format: .number.precision(.fractionLength(1)))
-                        .multilineTextAlignment(.trailing).frame(width: 50).accessibilityLabel("出力ゲイン")
-                        Text("dB").foregroundStyle(.secondary)
-                    }
-                }
-            }.monospacedDigit()
-            HStack(spacing: 14) {
+                Text(volume.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? "—")
+                    .monospacedDigit().frame(width: 44, alignment: .trailing)
+                Toggle("ミュート", isOn: binding(\.outputMuted, false)).toggleStyle(.switch)
+            }.padding(.vertical, 5)
+            HStack(spacing: 6) {
+                GainControl(title: "出力ゲイン", value: gain, limits: -60...24)
+                    .accessibilityHint("プロファイルごとに保存される音量補正です。機器の音量は変わりません。")
+                Spacer()
                 if engine.deviceVolumeMonitor.defaultDeviceUID != uid {
                     Button("既定にする") { engine.setDefaultOutputDevice(device.id) }
-                } else { Text("既定出力").foregroundStyle(.secondary) }
-                TimelineView(.periodic(from: .now, by: 1.0/20)) { _ in
-                    let level = min(1, max(0, engine.strip(uid: uid, appKey: nil)?.level ?? 0))
-                    HStack(spacing: 2) {
-                        ForEach(0..<16, id: \.self) { i in
-                            Rectangle().fill(Float(i) < level * 16 ? (i >= 14 ? Color.orange : .green) : .secondary.opacity(0.25))
-                        }
-                    }.frame(width: 78, height: 9)
-                        .accessibilityElement().accessibilityValue(Text(level.formatted(.percent)))
-                        .accessibilityLabel("出力レベル")
+                } else {
+                    Label("既定出力", systemImage: "checkmark").foregroundStyle(.secondary)
                 }
                 Spacer()
-                Toggle("ミュート", isOn: binding(\.outputMuted, false))
-                Toggle("全FX無効", isOn: binding(\.bypass, false))
-            }.toggleStyle(.switch)
+                Toggle("全FX無効", isOn: binding(\.bypass, false)).toggleStyle(.switch)
+            }.padding(.vertical, 3)
             if let error = store.storageError ?? engine.graphError {
                 Text(error).foregroundStyle(.red).textSelection(.enabled)
             }
@@ -127,7 +116,7 @@ struct MixEditor: View {
         if let uid = book.current, let slot = book.active(uid) {
             let name = engine.outputDevices.first { $0.uid == uid }?.name ?? uid
             VStack(spacing: 0) {
-                HStack(alignment: .bottom) {
+                HStack(alignment: .bottom, spacing: 16) {
                     MixSelectors(engine: engine, uid: uid, slot: slot)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("処理対象").font(.caption).foregroundStyle(.secondary)
@@ -139,16 +128,17 @@ struct MixEditor: View {
                         }.labelsHidden()
                     }.frame(width: 170)
                     MixProfileControls(engine: engine, uid: uid, output: name, slot: slot).id(slot.id)
+                    Divider().frame(height: 24)
+                    Picker("EQ / FX", selection: $effects) {
+                        Text("EQ").tag(false)
+                        Text("FX").tag(true)
+                    }.pickerStyle(.segmented).labelsHidden().fixedSize()
                 }.padding(16)
-                Picker("EQ / FX", selection: $effects) {
-                    Text("EQ").tag(false)
-                    Text("FX").tag(true)
-                }.pickerStyle(.segmented).labelsHidden().frame(width: 210).padding(.bottom, 12)
                 Divider()
                 GeometryReader { space in
                     ScrollView {
                         StripEditor(engine: engine, uid: uid, id: slot.id, key: key, effects: effects,
-                                    graphHeight: max(270, space.size.height - 190))
+                                    graphHeight: max(270, space.size.height - 198))
                             .id("\(slot.id):\(key)")
                     }
 

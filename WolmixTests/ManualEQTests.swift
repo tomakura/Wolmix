@@ -18,6 +18,13 @@ struct ManualEQTests {
     @Test func dialMapping() {
         let hz = EQDialScale(limits: 20...20000)
         let gain = EQDialScale(limits: -24...24)
+        let trim = EQDialScale(limits: -60...24)
+        #expect(trim.fraction(0) == 0.5)
+        #expect(trim.value(0.25) == -30)
+        #expect(trim.value(0.75) == 12)
+        for db in [-60.0, -5, 0, 1.5, 24] {
+            #expect(abs(trim.value(trim.fraction(db)) - db) < 0.001)
+        }
         let q = EQDialScale(limits: 0.1...20)
         #expect(abs(hz.value(1.0 / 3) - 200) < 0.001)
         #expect(gain.value(0.5) == 0)
@@ -100,6 +107,10 @@ struct ManualEQTests {
         for before in [true, false] {
             eq.analyzer.start(before: before)
             _ = render(eq, hz: 1500)
+            let peaks = eq.analyzer.takeLevels()
+            #expect(abs(peaks.x - 1) < 0.001)
+            #expect(abs(peaks.y - 1.99526) < 0.001)
+            #expect(eq.analyzer.takeLevels() == .zero)
             _ = render(eq, hz: 3000)
             let bins = eq.analyzer.spectrum()!
             #expect(bins.max() == bins[128])

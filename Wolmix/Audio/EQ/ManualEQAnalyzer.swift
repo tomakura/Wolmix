@@ -6,6 +6,19 @@ nonisolated final class ManualEQAnalyzer: @unchecked Sendable {
     static let size = 4096
     let tap = Atomic<Int>(0)
     private let clipped = Atomic(false)
+    private let inputPeak = Atomic<UInt32>(0)
+    private let outputPeak = Atomic<UInt32>(0)
+
+    func recordInput(_ samples: UnsafePointer<Float>, count: Int) {
+        var peak: Float = 0
+        vDSP_maxmgv(samples, 1, &peak, vDSP_Length(count * 2))
+        inputPeak.max(peak.bitPattern, ordering: .relaxed)
+    }
+
+    func takeLevels() -> SIMD2<Float> {
+        SIMD2(Float(bitPattern: inputPeak.exchange(0, ordering: .relaxed)),
+              Float(bitPattern: outputPeak.exchange(0, ordering: .relaxed)))
+    }
     private let ready = Atomic<Int>(0)
     private let ring = UnsafeMutablePointer<Float>.allocate(capacity: size)
     private let snapshot = UnsafeMutablePointer<Float>.allocate(capacity: size)
@@ -32,6 +45,7 @@ nonisolated final class ManualEQAnalyzer: @unchecked Sendable {
     func checkClip(_ samples: UnsafePointer<Float>, count: Int) {
         var peak: Float = 0
         vDSP_maxmgv(samples, 1, &peak, vDSP_Length(count * 2))
+        outputPeak.max(peak.bitPattern, ordering: .relaxed)
         if peak >= 1 { clipped.store(true, ordering: .relaxed) }
     }
 

@@ -90,6 +90,8 @@ struct InputDeviceRow: View {
 
             // Device name
             Text(device.name)
+                .fontWeight(isDefault ? .semibold : .regular)
+                .accessibilityAddTraits(isDefault ? .isSelected : [])
                 .font(DesignTokens.Typography.rowName)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -22,8 +22,13 @@ struct HardwareOutputTests {
         defer { bus.stop() }
         try await Task.sleep(for: .seconds(seconds))
         bus.stop()
+        // Measure the feeds independently before summing and the final hardware mute.
+        let a = probe.a.takePeaks()
+        let b = probe.b.takePeaks()
+        #expect(abs(a.x - 0.175) < 0.002 && a.x == a.y)
+        #expect(abs(b.x - 0.100) < 0.002 && b.x == b.y)
         let count = probe.frames
-        let stats = "HAL \(rate) Hz · \(seconds)s · \(count) frames · \(probe.blocks) blocks · \(probe.maxFrames) max frames · \(probe.overruns) DSP overruns · \(probe.invalid) invalid blocks · \(probe.elapsed) ns DSP"
+        let stats = "HAL \(rate) Hz · \(seconds)s · \(count) frames · \(probe.blocks) blocks · \(probe.maxFrames) max frames · \(probe.overruns) DSP overruns · \(probe.invalid) invalid blocks · \(probe.elapsed) ns DSP · peaks \(a.x), \(b.x)"
         print(stats)
         Attachment.record(Data(stats.utf8), named: "HAL.txt")
         #expect(count > Int(rate * (Double(seconds) - 1)))

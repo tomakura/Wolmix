@@ -55,7 +55,7 @@ struct MixControlsTests {
     /// Exercise AppKit layout using actual output names. No process monitoring,
     /// record access, visible windows, volume writes or system route changes.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["WOLMIX_LAYOUT_CHECK"] == "1"))
-    func layoutAndIndependentSelection() throws {
+    func layoutAndIndependentSelection() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
         let devices = AudioDeviceMonitor()
@@ -73,6 +73,7 @@ struct MixControlsTests {
             engine.activateMix(device.uid)
             let profile = try #require(store.mixBook.active(device.uid))
             var eq = AutoEQProfile.manualDefault
+            eq.preampDB = -3
             eq.filters = [
                 .init(type: .peaking, frequency: 420, gainDB: -5, q: 1.4),
                 .init(type: .highPass, frequency: 32, gainDB: 0, q: 0.7),
@@ -82,6 +83,7 @@ struct MixControlsTests {
                 .init(type: .lowPass, frequency: 16000, gainDB: 0, q: 0.7)
             ]
             store.editMix(device.uid, id: profile.id) { mix in
+                mix.outputGainDB = -6
                 mix.manual = eq
                 mix.manualEnabled = true
             }
@@ -127,7 +129,7 @@ struct MixControlsTests {
         let keys = MediaKeyMonitor(decoder: IOKitMediaKeyDecoder(), audioEngine: engine, settingsManager: store, accessibility: acc, hudController: hud, popupVisibility: visibility, mediaKeyStatus: status)
         let registry = ShortcutsRegistry(settings: store, popupController: MenuBarPopupController(), resolver: TargetAppResolver(ownBundleID: "jp.tomakura.Wolmix"), audioEngine: engine, hud: hud)
         let monitor = try #require(engine.deviceVolumeMonitor as? DeviceVolumeMonitor)
-        func capture<V: View>(_ view: V, _ name: String, _ w: CGFloat, _ h: CGFloat) throws {
+        func capture<V: View>(_ view: V, _ name: String, _ w: CGFloat, _ h: CGFloat) async throws {
             let content = view.environment(\.locale, Locale(identifier: "ja"))
                 .environment(\.colorScheme, .dark)
                 .frame(width: w, height: h, alignment: .top)
@@ -138,7 +140,7 @@ struct MixControlsTests {
             window.appearance = NSAppearance(named: .darkAqua)
             window.contentView = host
             host.layoutSubtreeIfNeeded()
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            try await Task.sleep(for: .milliseconds(160))
             host.layoutSubtreeIfNeeded()
             let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: bitmap)
@@ -150,26 +152,57 @@ struct MixControlsTests {
             // Presentation-only state. The actual engine never starts capture or observes this instance.
             let displayPermission = AudioRecordingPermission()
             displayPermission.status = .authorized
-            for (id, name, level) in [("com.apple.Safari", "Safari", 0.7),
-                                      ("com.apple.Music", "Music", 0.4),
-                                      ("com.apple.QuickTimePlayerX", "QuickTime Player", 0.6)] {
+            let examples = [("com.apple.Music", "Music", 0.4), ("com.apple.QuickTimePlayerX", "QuickTime Player", 0.6),
+                            ("com.apple.Safari", "Safari", 0.7)]
+            for (id, name, level) in examples {
                 store.pinApp(id, info: PinnedAppInfo(persistenceIdentifier: id, displayName: name, bundleID: id))
                 store.setVolume(for: id, to: VolumeMapping.sliderToGain(level))
             }
+            let rows = VStack(spacing: 0) {
+                ForEach(examples.indices, id: \.self) { i in
+                    let (id, name, level) = examples[i]
+                    let app = AudioApp(id: pid_t(i + 1), processObjectIDs: [], name: name,
+                                       icon: DisplayableApp.loadIcon(bundleID: id), bundleID: id)
+                    let gain = VolumeMapping.sliderToGain(level)
+                    AppRow(app: app, volume: gain, devices: outputs, selectedDeviceUID: device.uid,
+                           meter: Self.testSignal(gain: gain, index: i),
+                           onVolumeChange: { _ in }, onMuteChange: { _ in }, onDeviceSelected: { _ in })
+                }
+            }.padding(12)
+            try await capture(rows, "meters", 510, 155)
+            let welcome = AudioRecordingPermission()
+            welcome.status = .unknown
+            try await capture(PermissionBannerView(permission: welcome).padding(), "permission", 510, 170)
             for devicesTab in [false, true] {
                 let popup = MenuBarPopupView(audioEngine: engine, deviceVolumeMonitor: monitor,
                     permission: displayPermission, accessibility: acc, mediaKeyStatus: status,
                     popupVisibility: visibility, hudController: hud, mediaKeyMonitor: keys, showDevices: devicesTab)
-                try capture(popup, devicesTab ? "devices" : "popup", store.appSettings.popupSize.dimensions.width, 398)
+                try await capture(popup, devicesTab ? "devices" : "popup", store.appSettings.popupSize.dimensions.width, 398)
             }
-            try capture(GeneralTab(settings: store, onResetAll: {}), "settings", 720, 610)
-            try capture(ShortcutsTab(settings: store, accessibility: acc, mediaKeyStatus: status,
+            try await capture(GeneralTab(settings: store, onResetAll: {}), "settings", 720, 610)
+            try await capture(ShortcutsTab(settings: store, accessibility: acc, mediaKeyStatus: status,
                                      mediaKeyMonitor: keys, shortcutsRegistry: registry), "keys", 720, 560)
-            try capture(AboutTab(), "about", 720, 560)
-            try capture(AudioTab(settings: store, audioEngine: engine, deviceVolumeMonitor: monitor), "audio", 720, 790)
-            try capture(MixEditor(engine: engine, effects: true), "fx", 940, 760)
-            try capture(MixEditor(engine: engine), "eq", 940, 760)
+            try await capture(AboutTab(), "about", 720, 560)
+            try await capture(AudioTab(settings: store, audioEngine: engine, deviceVolumeMonitor: monitor), "audio", 720, 790)
+            try await capture(MixEditor(engine: engine, effects: true), "fx", 940, 760)
+            try await capture(MixEditor(engine: engine), "eq", 940, 760)
         }
         #expect(try AudioObjectID.readDefaultOutputDevice() == original)
+    }
+
+    // Feed deterministic stereo tones through the same strip as a live app.
+    private static func testSignal(gain: Float, index: Int) -> MeterSource {
+        let strip = MixStrip(rate: 48000, master: false)
+        strip.update(gain: gain, bypassed: false, profile: nil, plugins: [])
+        let scale: [Float] = [0.75, 0.12, 1.7]
+        let tone = (0..<1024).map { i -> Float in
+            let sample = sin(Float(i / 2) * .pi / 24)
+            return scale[index] * sample * (i.isMultiple(of: 2) ? 1 : 0.5)
+        }
+        return MeterSource(uid: String(index)) {
+            var buffer = tone
+            strip.render(&buffer, frames: 512)
+            return strip.takePeaks()
+        }
     }
 }

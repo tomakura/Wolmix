@@ -612,8 +612,9 @@ final class AudioEngine {
     }
 
     /// Get audio level for a specific app
-    func getAudioLevel(for app: AudioApp) -> Float {
-        taps[app.id]?.audioLevel ?? 0.0
+    func takeAppPeaks(pid: pid_t, uid: String) -> SIMD2<Float> {
+        guard let tap = taps[pid] else { return .zero }
+        return graph.destinations[uid]?.edges[ObjectIdentifier(tap)]?.strip.takePeaks() ?? .zero
     }
 
     private func observeWake() {

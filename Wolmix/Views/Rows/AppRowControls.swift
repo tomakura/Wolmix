@@ -24,6 +24,7 @@ struct AppRowControls: View {
     let onSelectFollowDefault: () -> Void
     let onEQToggle: () -> Void
     var isRowFocused: Bool = false
+    var meter: MeterSource? = nil
 
     @State private var dragOverrideValue: Double?
     @State private var isEQButtonHovered = false
@@ -79,19 +80,15 @@ struct AppRowControls: View {
                 }
             }
 
-            // Volume slider
-            LiquidGlassSlider(
-                value: sliderBinding,
-                showUnityMarker: false,
-                onEditingChanged: { editing in
-                    if !editing {
-                        dragOverrideValue = nil
-                    }
+            VStack(spacing: 2) {
+                LiquidGlassSlider(value: sliderBinding) { editing in
+                    if !editing { dragOverrideValue = nil }
                 }
-            )
+                .opacity(showMutedIcon ? 0.5 : 1.0)
+                .scrollWheelStep(sliderBinding, in: 0.0...1.0)
+                StereoMeter(source: showMutedIcon ? nil : meter)
+            }
             .frame(width: DesignTokens.Dimensions.sliderWidth)
-            .opacity(showMutedIcon ? 0.5 : 1.0)
-            .scrollWheelStep(sliderBinding, in: 0.0...1.0)
 
             // Editable volume percentage (shows slider position, not raw gain)
             EditablePercentage(

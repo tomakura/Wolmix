@@ -98,6 +98,7 @@ final class ManualEQProcessor: @unchecked Sendable, BiquadProcessable {
         reading.store(true, ordering: .sequentiallyConsistent)
         defer { reading.store(false, ordering: .sequentiallyConsistent) }
         let tap = analyzer.tap.load(ordering: .acquiring)
+        if tap != 0 { analyzer.recordInput(input, count: frameCount) }
         if tap > 0 { analyzer.capture(input, count: frameCount, source: tap) }
         if let pointer = published.load(ordering: .sequentiallyConsistent) {
             let start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)

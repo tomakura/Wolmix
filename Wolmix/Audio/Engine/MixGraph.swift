@@ -6,6 +6,15 @@ import Foundation
 final class MixStrip: @unchecked Sendable {
     private let target = Atomic<Float>(0)
     private let peak = Atomic<Float>(0)
+    // Positive finite Float bit patterns sort in amplitude order. Keep transients
+    // between UI frames without locking or calling the UI from the HAL callback.
+    private let leftPeak = Atomic<UInt32>(0)
+    private let rightPeak = Atomic<UInt32>(0)
+
+    func takePeaks() -> SIMD2<Float> {
+        SIMD2(Float(bitPattern: leftPeak.exchange(0, ordering: .relaxed)),
+              Float(bitPattern: rightPeak.exchange(0, ordering: .relaxed)))
+    }
     private let bypass = Atomic<Bool>(false)
     private let delay = Atomic<Int>(0)
     private let history = UnsafeMutablePointer<SIMD2<Float>>.allocate(capacity: 65536)
@@ -87,7 +96,7 @@ final class MixStrip: @unchecked Sendable {
         }
         let requested = target.load(ordering: .acquiring)
         let offset = delay.load(ordering: .acquiring)
-        var high: Float = 0
+        var high = SIMD2<Float>.zero
         for i in 0..<frames {
             let pair = SIMD2(ptr[2*i], ptr[2*i+1])
             history[cursor] = pair
@@ -97,11 +106,13 @@ final class MixStrip: @unchecked Sendable {
             for c in 0..<2 {
                 let sample = samples[c] * current
                 let value = sample.isFinite ? sample : 0
-                high = max(high, abs(value))
+                high[c] = max(high[c], abs(value))
                 ptr[2*i+c] = master ? SoftLimiter.apply(value) : value
             }
         }
-        peak.store(high, ordering: .relaxed)
+        peak.store(max(high.x, high.y), ordering: .relaxed)
+        if high.x > 0 { leftPeak.max(high.x.bitPattern, ordering: .relaxed) }
+        if high.y > 0 { rightPeak.max(high.y.bitPattern, ordering: .relaxed) }
     }
 }
 

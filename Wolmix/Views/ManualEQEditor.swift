@@ -26,16 +26,9 @@ struct ManualEQEditor: View {
                 }))
                 .toggleStyle(.switch).font(.headline)
                 Spacer()
-                HStack {
-                    Text("プリアンプ")
-                    let gain = Binding<Float>(get: { value.preampDB }, set: { profile?.preampDB = $0 })
-                    Slider(value: gain, in: -24...24).frame(width: 120)
-                    TextField("プリアンプ", value: Binding(get: { gain.wrappedValue }, set: {
-                        if $0.isFinite { gain.wrappedValue = min(24, max(-24, $0)) }
-                    }), format: .number.precision(.fractionLength(1)))
-                        .monospacedDigit().frame(width: 54)
-                    Text("dB")
-                }.disabled(profile == nil)
+                GainControl(title: "プリアンプ", value: Binding(
+                    get: { value.preampDB }, set: { profile?.preampDB = $0 }
+                ), limits: -24...24).disabled(profile == nil)
                 Spacer()
                 Picker("比較", selection: Binding(get: { comparing }, set: { next in
                     guard comparing != next else { return }
@@ -47,7 +40,7 @@ struct ManualEQEditor: View {
                     Text("A").tag(false)
                     Text("B").tag(true)
                 }.pickerStyle(.segmented).frame(width: 174).disabled(profile == nil)
-            }.controlSize(.small).padding(.horizontal, 20).frame(height: 46)
+            }.controlSize(.small).padding(.horizontal, 20).frame(height: 54)
             .background(Color.white.opacity(0.045))
             let plot = EQPlot(profile: value, rate: rate)
             ZStack {
@@ -210,76 +203,12 @@ private struct ManualBandRow: View {
     }
 }
 
-struct EQDialScale {
-    let limits: ClosedRange<Double>
-
-    func fraction(_ value: Double) -> Double {
-        let lo = limits.lowerBound, hi = limits.upperBound
-        return lo > 0 ? log(value / lo) / log(hi / lo) : (value - lo) / (hi - lo)
-    }
-
-    func arc(_ value: Double) -> ClosedRange<Double> {
-        let origin = limits.lowerBound < 0 ? fraction(0) : 0
-        let end = fraction(value)
-        return (min(origin, end) * 0.75)...(max(origin, end) * 0.75)
-    }
-
-    func value(_ position: Double) -> Double {
-        let t = max(0, min(1, position))
-        let lo = limits.lowerBound, hi = limits.upperBound
-        return lo > 0 ? lo * pow(hi / lo, t) : lo + t * (hi - lo)
-    }
-}
-
-private struct EQDial: View {
-    let unit: String
-    @Binding var value: Double
-    let limits: ClosedRange<Double>
-    let tint: Color
-    @State private var start: Double?
-
-    private var scale: EQDialScale { EQDialScale(limits: limits) }
-    private var fraction: Double { scale.fraction(value) }
-    private func adjust(_ position: Double) { value = scale.value(position) }
-
-    var body: some View {
-        HStack(spacing: 12) {
-            ZStack {
-                Circle().trim(from: 0, to: 0.75).stroke(.white.opacity(0.16), lineWidth: 3)
-                    .rotationEffect(.degrees(135))
-                let arc = scale.arc(value)
-                Circle().trim(from: arc.lowerBound, to: arc.upperBound).stroke(tint, lineWidth: 3)
-                    .rotationEffect(.degrees(135))
-                if limits.contains(0) {
-                    Rectangle().fill(.white).frame(width: 1, height: 6).offset(y: -29)
-                }
-                Circle().fill(.white.opacity(0.10)).padding(5)
-                Capsule().fill(.white).frame(width: 2, height: 13).offset(y: -14)
-                    .rotationEffect(.degrees(-135 + fraction * 270))
-            }.frame(width: 56, height: 56).contentShape(Circle())
-            .onTapGesture(count: 2) { value = limits.contains(0) ? 0 : (unit == "Hz" ? 1000 : 1) }
-            .gesture(DragGesture(minimumDistance: 1).onChanged { drag in
-                let origin = start ?? fraction
-                start = origin
-                adjust(origin - drag.translation.height / 180)
-            }.onEnded { _ in start = nil })
-            .accessibilityElement().accessibilityLabel(Text(unit))
-            .accessibilityValue(Text(value.formatted()))
-            .accessibilityAdjustableAction { adjust(fraction + ($0 == .increment ? 0.01 : -0.01)) }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(unit).font(.caption.bold()).foregroundStyle(tint)
-                TextField(unit, value: $value, format: .number.grouping(.never).precision(.fractionLength(unit == "Q" ? 2 : (unit == "Hz" ? 0 : 1))))
-                    .textFieldStyle(.plain).font(.system(size: 17, weight: .medium, design: .monospaced))
-                    .frame(width: 84)
-            }
-        }
-    }
-}
-
 private struct ManualSpectrum: View {
     let processor: ManualEQProcessor
     @State private var before = false
     @State private var bins: [Float] = []
+    @State private var input = MeterEnvelope()
+    @State private var output = MeterEnvelope()
     @State private var clipUntil = Date.distantPast
     @State private var host: NSView?
 
@@ -291,6 +220,10 @@ private struct ManualSpectrum: View {
                     Text("処理後").tag(false)
                 }.pickerStyle(.segmented).frame(width: 170)
                 Spacer()
+                Text(verbatim: "IN").font(.caption2.monospaced())
+                levelBar(input)
+                Text(verbatim: "OUT").font(.caption2.monospaced())
+                levelBar(output)
                 Text("CLIP").foregroundStyle(clipUntil > Date() ? Color.red : .secondary)
             }.controlSize(.small).padding(.leading, 46).padding(.trailing, 12).padding(.top, 4)
             Canvas { context, size in
@@ -323,10 +256,18 @@ private struct ManualSpectrum: View {
                 let visible = host?.window?.occlusionState.contains(.visible) == true && host?.isHiddenOrHasHiddenAncestor == false
                 if activeTap != (visible ? before : nil) {
                     bins = []
-                    if visible { analyzer.start(before: before) } else { analyzer.stop() }
+                    if visible {
+                        _ = analyzer.takeLevels()
+                        input = MeterEnvelope()
+                        output = MeterEnvelope()
+                        analyzer.start(before: before)
+                    } else { analyzer.stop() }
                     activeTap = visible ? before : nil
                 }
                 if visible {
+                    let peaks = analyzer.takeLevels()
+                    input.advance(amplitude: peaks.x, seconds: 0.033)
+                    output.advance(amplitude: peaks.y, seconds: 0.033)
                     if let frame = analyzer.spectrum() { bins = frame }
                     if analyzer.takeClip() { clipUntil = Date().addingTimeInterval(1) }
                     else if clipUntil != .distantPast && clipUntil < Date() { clipUntil = .distantPast }
@@ -335,6 +276,14 @@ private struct ManualSpectrum: View {
                 catch { return }
             }
         }
+    }
+
+    private func levelBar(_ meter: MeterEnvelope) -> some View {
+        ZStack(alignment: .leading) {
+            Rectangle().fill(.white.opacity(0.15))
+            Rectangle().fill(meter.level >= 1 ? Color.red : .green)
+                .frame(width: CGFloat(meter.level) * 84)
+        }.frame(width: 84, height: 5)
     }
 
     private struct WindowProbe: NSViewRepresentable {

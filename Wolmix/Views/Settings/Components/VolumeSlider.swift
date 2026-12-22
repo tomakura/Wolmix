@@ -21,7 +21,7 @@ struct VolumeSlider: View {
 
     var body: some View {
         HStack(spacing: DesignTokens.Spacing.sm) {
-            Slider(
+            LiquidGlassSlider(
                 value: Binding(
                     get: { Double(value) },
                     set: { value = Float($0) }

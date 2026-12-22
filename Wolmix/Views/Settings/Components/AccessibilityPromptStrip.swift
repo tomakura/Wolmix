@@ -31,7 +31,7 @@ struct AccessibilityPromptStrip: View {
             Text(LocalizedStringKey(message))
                 .font(DesignTokens.Typography.rowDescription)
                 .foregroundStyle(DesignTokens.Colors.textSecondary)
-                .lineLimit(2)
+                .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
 
             Spacer(minLength: DesignTokens.Spacing.xs)
@@ -86,7 +86,7 @@ struct AccessibilityPromptStrip: View {
     private var message: String {
         showingGrantedFlourish
             ? "Access granted — volume keys now control Wolmix."
-            : "Wolmix needs Accessibility to intercept F10 / F11 / F12."
+            : "音量キーを使う場合は「許可」を押し、システム設定のアクセシビリティでWolmixをオンにします。"
     }
 
     private func triggerGrantedFlourish() {

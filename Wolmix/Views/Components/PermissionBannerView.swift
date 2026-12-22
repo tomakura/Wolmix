@@ -5,29 +5,23 @@ struct PermissionBannerView: View {
     let permission: AudioRecordingPermission
 
     var body: some View {
-        HStack {
-            Spacer()
-            VStack(spacing: DesignTokens.Spacing.sm) {
-                Image(systemName: "speaker.slash")
-                    .font(.title)
-                    .foregroundStyle(DesignTokens.Colors.textTertiary)
-
-                Text("Audio capture access required")
-                    .font(.callout)
-                    .foregroundStyle(DesignTokens.Colors.textSecondary)
-
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: "waveform").font(.title2).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("アプリごとに音量を調整").font(.headline)
+                Text("アプリの音量調整とレベル表示には、システム音声の収録許可が必要です。")
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("画面の映像やマイクの音は取得しません。")
+                    .font(.caption).foregroundStyle(.secondary)
                 if permission.status == .denied {
                     Text("Enable in System Settings \u{2192} Privacy & Security \u{2192} Screen & System Audio Recording")
-                        .font(DesignTokens.Typography.caption)
-                        .foregroundStyle(DesignTokens.Colors.textTertiary)
-                        .multilineTextAlignment(.center)
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-
-                actionButton
+                actionButton.padding(.top, 4)
             }
-            Spacer()
-        }
-        .padding(.vertical, DesignTokens.Spacing.xl)
+            Spacer(minLength: 0)
+        }.padding(.vertical, 12).padding(.horizontal, 6)
     }
 
     @ViewBuilder

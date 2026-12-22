@@ -90,7 +90,7 @@ struct GeneralTab: View {
             SettingsRowDivider()
             SettingsRow(
                 "Popup Size",
-                description: "Smaller fits more on screen; larger leaves more breathing room."
+                description: "Adjust the width and spacing of the mixer."
             ) {
                 PopupSizeTilePicker(selection: $settings.appSettings.popupSize)
             }
