@@ -27,9 +27,9 @@ struct AudioTab: View {
             VStack(alignment: .leading, spacing: 24) {
                 volumeSection
                 devicesSection
-                SettingsSection("出力の復元") {
-                    SettingsRow("固定出力の切断時に既定出力で再生",
-                                description: "オフの場合は無音で待機し、固定出力の再接続時に再生を再開します。") {
+                SettingsSection("アプリごとの出力先") {
+                    SettingsRow("指定した出力デバイスの切断時に既定の出力で再生",
+                                description: "オフにすると、指定したデバイスを再接続するまで、そのアプリの音は出ません。") {
                         OutputFallbackToggle(engine: audioEngine).labelsHidden()
                             .toggleStyle(.switch).controlSize(.small)
                     }
@@ -40,7 +40,7 @@ struct AudioTab: View {
                     deviceVolumeMonitor.volumes[device.id] != nil
                 }
                 if !restorable.isEmpty {
-                    SettingsSection("起動・再接続時に機器の音量を復元") {
+                    SettingsSection("起動・再接続時にデバイスの音量を復元") {
                         ForEach(restorable) { device in
                             if device.id != restorable.first?.id { SettingsRowDivider() }
                             HStack {
@@ -62,7 +62,8 @@ struct AudioTab: View {
             .padding(.vertical, 20)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .scrollIndicators(.never)
+        .scrollIndicators(.visible)
+        .scrollIndicatorsFlash(onAppear: true)
         .onAppear { updateSortedDevices() }
         .onChange(of: audioEngine.outputDevices) { _, _ in updateSortedDevices() }
         .onChange(of: settings.appSettings.lockInputDevice) { oldValue, newValue in

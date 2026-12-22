@@ -20,7 +20,8 @@ struct GeneralTab: View {
             .padding(.vertical, 20)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .scrollIndicators(.never)
+        .scrollIndicators(.visible)
+        .scrollIndicatorsFlash(onAppear: true)
         .confirmationDialog(
             "Reset all settings?",
             isPresented: $showResetConfirmation,
@@ -29,7 +30,7 @@ struct GeneralTab: View {
             Button("Reset", role: .destructive) { onResetAll() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This cannot be undone.")
+            Text("すべてのプロファイルと自作のEQプリセットを削除し、アプリごとの音量・ミュート・出力先、アプリの固定・非表示、デバイスの優先順位、ショートカットなどを初期化します。この操作は取り消せません。\n\n残したいプロファイルは、キャンセルして「プロファイル管理」から1つずつ書き出してください。")
         }
     }
 
@@ -103,7 +104,7 @@ struct GeneralTab: View {
         SettingsSection("Data") {
             SettingsRow(
                 "Reset All Settings",
-                description: "Clear all volumes, EQ, and device routings"
+                description: "プロファイルも削除されます。必要なものは「プロファイル管理」から事前に書き出してください。"
             ) {
                 Button(role: .destructive) {
                     showResetConfirmation = true
