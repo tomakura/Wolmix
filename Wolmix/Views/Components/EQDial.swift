@@ -127,7 +127,9 @@ struct AppGainKnob: View {
             Text(verbatim: "\(dbLabel)dB")
                 .font(.system(size: 10, weight: isBoosted ? .semibold : .regular).monospacedDigit())
                 .foregroundStyle(isBoosted ? DesignTokens.Colors.textPrimary : DesignTokens.Colors.textSecondary)
-                .frame(width: 36, alignment: .trailing)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(minWidth: 44, alignment: .trailing)
                 .onTapGesture(count: 2) { setDB(0) }
         }
         .accessibilityElement()
