@@ -398,27 +398,19 @@ private struct ManualBandRow: View {
                 Toggle("有効", isOn: Binding(get: { band.disabled != true }, set: { band.disabled = !$0 }))
                     .toggleStyle(.switch).tint(tint)
 
-                Menu {
-                    ForEach(Self.orderedTypes, id: \.self) { type in
-                        Button {
-                            band.type = type
-                        } label: {
-                            Label {
-                                Text(type.displayName)
-                            } icon: {
-                                Image(nsImage: FilterSymbol.menuImage(for: type))
-                            }
-                        }
-                    }
-                } label: {
-                    Label {
-                        Text(band.type.displayName)
-                    } icon: {
-                        Image(nsImage: FilterSymbol.menuImage(for: band.type))
-                    }
-                }
-                .menuStyle(.button)
-                .frame(width: 132, alignment: .leading)
+                IconPopUpButton(
+                    items: Self.orderedTypes.map { type in
+                        IconPopUpButton.Item(
+                            id: type,
+                            title: type.displayName,
+                            image: FilterSymbol.menuImage(for: type)
+                        )
+                    },
+                    selection: $band.type,
+                    controlSize: .small,
+                    accessibilityLabelText: String(localized: "種類")
+                )
+                .frame(width: 132, height: 22)
             }
             Divider().frame(height: 62)
             Spacer()

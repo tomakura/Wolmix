@@ -167,6 +167,7 @@ struct MixControls: View {
 enum MixWindow {
     @Observable final class Selection {
         var key = ""
+        var lastAppKey = ""
         var effects = false
     }
     private final class Delegate: NSObject, NSWindowDelegate {
@@ -184,6 +185,7 @@ enum MixWindow {
     static var window: NSWindow?
     static func show(_ engine: AudioEngine, appKey: String = "") {
         selection.key = appKey
+        if !appKey.isEmpty { selection.lastAppKey = appKey }
         selection.effects = false
         if window == nil {
             let panel = NSWindow(contentViewController: NSHostingController(rootView: MixEditor(engine: engine, selection: selection)))
@@ -256,7 +258,7 @@ struct MixEditor: View {
         if let uid = book.current, let slot = book.active(uid) {
             let device = engine.outputDevices.first { $0.uid == uid }
             let name = device?.name ?? uid
-            let selectedEntry = entries.first { $0.id == key }
+            let isAppMode = !key.isEmpty
             VStack(spacing: 0) {
                 HStack(alignment: .bottom, spacing: 12) {
                     // 1. Output + Profile + Profile Management grouped tightly together
@@ -265,44 +267,58 @@ struct MixEditor: View {
 
                     Divider().frame(height: 24)
 
-                    // 2. Target picker with app icons
+                    // 2. Scope switcher: clearly distinguishes Master (output-wide) vs Per-App EQ/FX
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("処理対象").font(.caption).foregroundStyle(.secondary)
-                        Menu {
-                            Button {
-                                selection.key = ""
-                            } label: {
-                                Image(nsImage: LucideIcon.nsImage(for: .speaker, size: 13))
-                                Text("出力全体")
-                            }
-                            if !entries.isEmpty {
-                                Divider()
-                                ForEach(entries) { entry in
-                                    Button {
-                                        selection.key = entry.id
-                                    } label: {
-                                        Image(nsImage: entry.icon)
-                                        Text(entry.name)
+                        Text("適用範囲").font(.caption).foregroundStyle(.secondary)
+                        HStack(spacing: 8) {
+                            Picker("適用範囲", selection: Binding(
+                                get: { isAppMode },
+                                set: { wantApp in
+                                    if wantApp {
+                                        if !selection.lastAppKey.isEmpty,
+                                           entries.contains(where: { $0.id == selection.lastAppKey }) {
+                                            selection.key = selection.lastAppKey
+                                        } else if let first = entries.first {
+                                            selection.key = first.id
+                                            selection.lastAppKey = first.id
+                                        }
+                                    } else {
+                                        if !selection.key.isEmpty { selection.lastAppKey = selection.key }
+                                        selection.key = ""
                                     }
                                 }
+                            )) {
+                                Text("出力全体").tag(false)
+                                Text("アプリ別").tag(true)
                             }
-                        } label: {
-                            if let entry = selectedEntry {
-                                Label {
-                                    Text(entry.name)
-                                } icon: {
-                                    Image(nsImage: entry.icon)
-                                }
-                            } else {
-                                Label {
-                                    Text("出力全体")
-                                } icon: {
-                                    Image(nsImage: LucideIcon.nsImage(for: .speaker, size: 13))
-                                }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .fixedSize()
+                            .disabled(!isAppMode && entries.isEmpty)
+                            .help("出力全体（マスター）とアプリ個別のEQ・FXは別々に設定できます。")
+
+                            if isAppMode {
+                                IconPopUpButton(
+                                    items: entries.map { entry in
+                                        IconPopUpButton.Item(
+                                            id: entry.id,
+                                            title: entry.name,
+                                            image: entry.icon
+                                        )
+                                    },
+                                    selection: Binding(
+                                        get: { selection.key },
+                                        set: { next in
+                                            selection.key = next
+                                            if !next.isEmpty { selection.lastAppKey = next }
+                                        }
+                                    ),
+                                    controlSize: .small,
+                                    accessibilityLabelText: String(localized: "対象アプリ")
+                                )
+                                .frame(width: 164, height: 22)
                             }
                         }
-                        .menuStyle(.button)
-                        .frame(width: 176, alignment: .leading)
                     }
 
                     Spacer(minLength: 8)

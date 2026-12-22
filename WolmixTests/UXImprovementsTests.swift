@@ -169,5 +169,20 @@ struct UXImprovementsTests {
         let filterA = FilterSymbol.menuImage(for: .peaking)
         let filterB = FilterSymbol.menuImage(for: .peaking)
         #expect(filterA === filterB)
+
+        // IconPopUpButton populates native NSMenuItem.image for every item (filter shapes & app icons).
+        var selected = AutoEQFilter.FilterType.peaking
+        let popUp = NSPopUpButton(frame: .zero, pullsDown: false)
+        let coord = IconPopUpButton<AutoEQFilter.FilterType>.Coordinator(
+            selection: Binding(get: { selected }, set: { selected = $0 })
+        )
+        let filterItems = AutoEQFilter.FilterType.allCases.map {
+            IconPopUpButton.Item(id: $0, title: $0.displayName, image: FilterSymbol.menuImage(for: $0))
+        }
+        coord.sync(button: popUp, items: filterItems, selection: .lowShelf)
+        #expect(popUp.menu?.items.count == AutoEQFilter.FilterType.allCases.count)
+        #expect(popUp.menu?.items.allSatisfy { $0.image != nil } == true)
+        #expect(popUp.selectedItem?.title == "Low Shelf")
+        #expect(popUp.selectedItem?.image != nil)
     }
 }

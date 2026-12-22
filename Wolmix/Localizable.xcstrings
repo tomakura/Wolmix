@@ -9520,6 +9520,70 @@
           }
         }
       }
+    },
+    "適用範囲": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scope"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "適用範囲"
+          }
+        }
+      }
+    },
+    "アプリ別": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per App"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アプリ別"
+          }
+        }
+      }
+    },
+    "対象アプリ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Target App"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "対象アプリ"
+          }
+        }
+      }
+    },
+    "出力全体（マスター）とアプリ個別のEQ・FXは別々に設定できます。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Master (output-wide) and per-app EQ/FX can be configured independently."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出力全体（マスター）とアプリ個別のEQ・FXは別々に設定できます。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

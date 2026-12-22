@@ -237,6 +237,9 @@ struct MixControlsTests {
             try await capture(AudioTab(settings: store, audioEngine: engine, deviceVolumeMonitor: monitor), "audio", 720, 790)
             try await capture(MixEditor(engine: engine, effects: true), "fx", 940, 760)
             try await capture(MixEditor(engine: engine), "eq", 940, 760)
+            let appSelection = MixWindow.Selection()
+            appSelection.key = "com.apple.Music"
+            try await capture(MixEditor(engine: engine, selection: appSelection), "eq-app", 940, 760)
             try await capture(MixEditor(engine: engine), "light", 940, 760, light: true)
         }
         #expect(try AudioObjectID.readDefaultOutputDevice() == original)
