@@ -758,6 +758,16 @@ struct MenuBarPopupView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private func missingDevicesSummary(_ uids: [String]) -> (short: String, full: String) {
+        let names = uids.map { audioEngine.displayName(forDeviceUID: $0) ?? String(localized: "指定した出力") }
+        let sep = Locale.current.language.languageCode == "ja" ? "、" : ", "
+        let full = names.joined(separator: sep)
+        if names.count > 1 {
+            return (String(localized: "\(names[0]) ほか\(names.count - 1)台"), full)
+        }
+        return (names.first ?? String(localized: "指定した出力"), full)
+    }
+
     /// Row for an active app (currently producing audio)
     @ViewBuilder
     private func activeAppRow(app: AudioApp, displayableApp: DisplayableApp, userPresets: [UserEQPreset], scrollProxy: ScrollViewProxy) -> some View {
@@ -790,13 +800,13 @@ struct MenuBarPopupView: View {
                     }
                     .font(.caption)
                     .padding(.top, 4)
-                } else if let missingUID = missingUIDs.first {
-                    let missingName = audioEngine.displayName(forDeviceUID: missingUID)
-                        ?? String(localized: "指定した出力")
+                } else if !missingUIDs.isEmpty {
+                    let missing = missingDevicesSummary(missingUIDs)
                     HStack(spacing: 6) {
-                        Label("\(app.name)：\(missingName)（未接続・無音で待機中）", systemImage: "exclamationmark.triangle.fill")
+                        Label("\(app.name)：\(missing.short)（未接続・無音で待機中）", systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(DesignTokens.Colors.warningText)
                             .lineLimit(1)
+                            .help(String(localized: "\(app.name)：\(missing.full)（未接続・無音で待機中）"))
                         Spacer()
                         Button("既定出力に変更") {
                             if mode == .multi {
@@ -822,27 +832,28 @@ struct MenuBarPopupView: View {
                         .controlSize(.mini)
                     }
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DesignTokens.Colors.textPrimary.opacity(0.82))
                     .padding(.top, 4)
                 }
-            } else if let missingUID = missingUIDs.first, let activeUID = live.first {
-                let missingName = audioEngine.displayName(forDeviceUID: missingUID)
-                    ?? String(localized: "指定した出力")
+            } else if !missingUIDs.isEmpty, let activeUID = live.first {
+                let missing = missingDevicesSummary(missingUIDs)
                 let activeName = audioEngine.displayName(forDeviceUID: activeUID) ?? activeUID
                 let isSelectedSubset = mode == .multi && live.contains(where: { selectedUIDs.contains($0) })
                 HStack(spacing: 6) {
                     if isSelectedSubset {
-                        let full = String(localized: "\(app.name)：一部未接続（\(missingName)）")
-                        Label(full, systemImage: "exclamationmark.triangle.fill")
+                        let text = String(localized: "\(app.name)：一部未接続（\(missing.short)）")
+                        let tooltip = String(localized: "\(app.name)：一部未接続（\(missing.full)）")
+                        Label(text, systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(DesignTokens.Colors.warningText)
                             .lineLimit(1)
-                            .help(full)
+                            .help(tooltip)
                     } else {
-                        let full = String(localized: "\(app.name)：\(missingName)未接続→\(activeName)で再生中")
-                        Label(full, systemImage: "arrow.triangle.branch")
-                            .foregroundStyle(.secondary)
+                        let text = String(localized: "\(app.name)：\(missing.short)未接続→\(activeName)で再生中")
+                        let tooltip = String(localized: "\(app.name)：\(missing.full)未接続→\(activeName)で再生中")
+                        Label(text, systemImage: "arrow.triangle.branch")
+                            .foregroundStyle(DesignTokens.Colors.textPrimary.opacity(0.82))
                             .lineLimit(1)
-                            .help(full)
+                            .help(tooltip)
                     }
                     Spacer()
                     if !routed {
@@ -875,7 +886,7 @@ struct MenuBarPopupView: View {
                     }
                 }
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DesignTokens.Colors.textPrimary.opacity(0.82))
                 .padding(.top, 4)
             }
             AppRow(
@@ -985,12 +996,12 @@ struct MenuBarPopupView: View {
             return uid == current.current && id == uid.flatMap { current.selected[$0] }
         }
         if !missingUIDs.isEmpty && connectedTargetUIDs.isEmpty {
-            let missingName = missingUIDs.first.flatMap { audioEngine.displayName(forDeviceUID: $0) }
-                ?? String(localized: "指定した出力")
+            let missing = missingDevicesSummary(missingUIDs)
             HStack(spacing: 6) {
-                Label("\(info.displayName)：\(missingName)（未接続）", systemImage: "exclamationmark.triangle.fill")
+                Label("\(info.displayName)：\(missing.short)（未接続）", systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(DesignTokens.Colors.warningText)
                     .lineLimit(1)
+                    .help(String(localized: "\(info.displayName)：\(missing.full)（未接続）"))
                 Spacer()
                 Button("既定出力に変更") {
                     if mode == .multi {
@@ -1018,7 +1029,7 @@ struct MenuBarPopupView: View {
                 .help("送信先の設定を編集")
             }
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(DesignTokens.Colors.textPrimary.opacity(0.82))
             .padding(.top, 4)
         }
         InactiveAppRow(

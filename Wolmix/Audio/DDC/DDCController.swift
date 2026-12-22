@@ -126,6 +126,15 @@ final class DDCController {
         return settingsManager.getDDCMuteState(for: uid)
     }
 
+    #if DEBUG
+    /// Registers a virtual DDC-backed device in memory (no I2C service) for unit testing mute/volume semantics.
+    func registerSimulatedDevice(_ deviceID: AudioDeviceID, uid: String, initialVolume: Int) {
+        ddcBackedDevices.insert(deviceID)
+        deviceUIDs[deviceID] = uid
+        cachedVolumes[deviceID] = max(0, min(100, initialVolume))
+    }
+    #endif
+
     // MARK: - Display Probing
 
     /// Probes for DDC-capable displays on a background queue, then matches to CoreAudio devices.

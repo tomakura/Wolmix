@@ -210,7 +210,7 @@ final class HUDWindowController: MediaKeyHUDPresenting {
     func showPerAppNotControlledHUD(displayName: String?, bundleID: String?, icon: NSImage?) {
         let title = displayName?.nilIfEmpty
             ?? bundleID?.nilIfEmpty
-            ?? String(localized: "このアプリはWolmixで制御されていません")
+            ?? String(localized: "再生中のアプリ")
         presentPerApp(
             icon: icon,
             title: title,

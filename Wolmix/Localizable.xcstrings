@@ -1089,22 +1089,6 @@
         }
       }
     },
-    "すべてのプロファイルと自作のEQプリセットを削除し、アプリごとの音量・ミュート・出力先、アプリの固定・非表示、デバイスの優先順位、ショートカットなどを初期化します。この操作は取り消せません。\n\n残したいプロファイルは、キャンセルして「プロファイル管理」から1つずつ書き出してください。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deletes all profiles and custom EQ presets and resets app volumes, mutes, routing, pinned and hidden apps, device priorities, shortcuts and other settings. This cannot be undone.\n\nTo keep your profiles, cancel and export each one in Manage Profiles."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "すべてのプロファイルと自作のEQプリセットを削除し、アプリごとの音量・ミュート・出力先、アプリの固定・非表示、デバイスの優先順位、ショートカットなどを初期化します。この操作は取り消せません。\n\n残したいプロファイルは、キャンセルして「プロファイル管理」から1つずつ書き出してください。"
-          }
-        }
-      }
-    },
     "プロファイルも削除されます。必要なものは「プロファイル管理」から事前に書き出してください。": {
       "localizations": {
         "en": {
@@ -7613,6 +7597,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "音量%lld%%"
+          }
+        }
+      }
+    },
+    "すべてのプロファイルと自作のEQプリセットを削除し、アプリごとの音量・消音・出力先、アプリの固定・非表示、デバイスの優先順位、ショートカットなどを初期化します。この操作は取り消せません。\n\n残したいプロファイルは、キャンセルして「プロファイル管理」から1つずつ書き出してください。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deletes all profiles and custom EQ presets and resets app volumes, mutes, routing, pinned and hidden apps, device priorities, shortcuts and other settings. This cannot be undone.\n\nTo keep your profiles, cancel and export each one in Manage Profiles."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのプロファイルと自作のEQプリセットを削除し、アプリごとの音量・消音・出力先、アプリの固定・非表示、デバイスの優先順位、ショートカットなどを初期化します。この操作は取り消せません。\n\n残したいプロファイルは、キャンセルして「プロファイル管理」から1つずつ書き出してください。"
+          }
+        }
+      }
+    },
+    "%@ ほか%lld台": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ +%2$lld more"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ ほか%2$lld台"
+          }
+        }
+      }
+    },
+    "再生中のアプリ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active App"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再生中のアプリ"
           }
         }
       }

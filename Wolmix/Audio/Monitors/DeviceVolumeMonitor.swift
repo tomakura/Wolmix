@@ -384,6 +384,7 @@ final class DeviceVolumeMonitor: DeviceVolumeProviding {
                 let ddcVolume = Int(round(clamped * 100))
                 ddcController.setVolume(for: deviceID, to: ddcVolume)
                 volumes[deviceID] = clamped
+                onVolumeChanged?(deviceID, clamped)
             } else {
                 logger.warning("Failed to set DDC volume on device \(deviceID)")
             }

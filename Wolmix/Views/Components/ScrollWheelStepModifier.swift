@@ -52,7 +52,8 @@ final class ScrollWheelBindingBox<V: BinaryFloatingPoint> {
     func install() {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-            self?.handle(event)
+            guard let self else { return event }
+            self.handle(event)
             return nil
         }
     }
@@ -69,13 +70,15 @@ struct ScrollWheelStepModifier<V: BinaryFloatingPoint>: ViewModifier {
     @Binding var value: V
     let range: ClosedRange<V>
     let sensitivity: V
+    var onBox: ((ScrollWheelBindingBox<V>) -> Void)? = nil
 
     @State private var box: ScrollWheelBindingBox<V>
 
-    init(value: Binding<V>, range: ClosedRange<V>, sensitivity: V) {
+    init(value: Binding<V>, range: ClosedRange<V>, sensitivity: V, onBox: ((ScrollWheelBindingBox<V>) -> Void)? = nil) {
         self._value = value
         self.range = range
         self.sensitivity = sensitivity
+        self.onBox = onBox
         self._box = State(initialValue: ScrollWheelBindingBox(binding: value, range: range, sensitivity: sensitivity))
     }
 
@@ -86,6 +89,7 @@ struct ScrollWheelStepModifier<V: BinaryFloatingPoint>: ViewModifier {
         box.binding = $value
         box.range = range
         box.sensitivity = sensitivity
+        onBox?(box)
         return content
             .onHover { hovering in
                 if hovering {
@@ -93,6 +97,12 @@ struct ScrollWheelStepModifier<V: BinaryFloatingPoint>: ViewModifier {
                 } else {
                     box.uninstall()
                 }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+                box.uninstall()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in
+                box.uninstall()
             }
             .onDisappear { box.uninstall() }
     }

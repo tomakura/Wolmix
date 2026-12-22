@@ -208,6 +208,94 @@ struct DeviceVolumeChangeTests {
         #expect(written.count == writesBefore)
     }
 
+    @Test("DDC mute/unmute syncs DeviceVolumeMonitor.volumes and notifies onVolumeChanged for loudness")
+    func ddcMuteUnmuteAndVolumeNotificationRoundTrip() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = SettingsManager(directory: dir)
+        let deviceMonitor = AudioDeviceMonitor()
+        deviceMonitor.refresh()
+        defer { deviceMonitor.stop() }
+        let device = try #require(deviceMonitor.outputDevices.first)
+        store.setDeviceVolumeTierOverride(for: device.uid, to: .ddc)
+
+        let ddc = DDCController(settingsManager: store)
+        ddc.registerSimulatedDevice(device.id, uid: device.uid, initialVolume: 60)
+        let monitor = DeviceVolumeMonitor(deviceMonitor: deviceMonitor, settingsManager: store, ddcController: ddc)
+        var notifiedVolumes: [Float] = []
+        monitor.onVolumeChanged = { _, vol in notifiedVolumes.append(vol) }
+
+        // 60% -> mute (0%) -> unmute (restores 60% into monitor.volumes and notifies)
+        monitor.setMute(for: device.id, to: true)
+        #expect(monitor.volumes[device.id] == 0)
+        #expect(notifiedVolumes.last == 0)
+        monitor.setMute(for: device.id, to: false)
+        #expect(abs((monitor.volumes[device.id] ?? 0) - 0.6) < 1e-5)
+        #expect(abs((notifiedVolumes.last ?? 0) - 0.6) < 1e-5)
+
+        // Lower to 0% -> mute -> unmute stays at 0%
+        monitor.setVolume(for: device.id, to: 0)
+        #expect(notifiedVolumes.last == 0)
+        monitor.setMute(for: device.id, to: true)
+        monitor.setMute(for: device.id, to: false)
+        #expect(monitor.volumes[device.id] == 0)
+
+        // Raising volume to 50% notifies onVolumeChanged immediately so loudness compensation stays synced
+        monitor.setVolume(for: device.id, to: 0.5)
+        #expect(abs((monitor.volumes[device.id] ?? 0) - 0.5) < 1e-5)
+        #expect(abs((notifiedVolumes.last ?? 0) - 0.5) < 1e-5)
+    }
+
+    @Observable
+    @MainActor
+    fileprivate final class LiveScrollModel {
+        var value: Double = 0.5
+    }
+
+    @Test("ScrollWheelStepModifier refreshes its internal binding automatically across SwiftUI re-renders")
+    func scrollWheelModifierRefreshesBindingAutomatically() async throws {
+        struct ProbeView: View {
+            let model: LiveScrollModel
+            let captureBox: (ScrollWheelBindingBox<Double>) -> Void
+            var body: some View {
+                let snapshot = model.value
+                // Intentionally capture snapshot in getter (just like AppRowControls / TahoeStyleHUD)
+                // so the test FAILS unless ScrollWheelStepModifier.body refreshes box.binding on re-render!
+                let binding = Binding(get: { snapshot }, set: { model.value = $0 })
+                Color.clear
+                    .frame(width: 120, height: 24)
+                    .modifier(ScrollWheelStepModifier(value: binding, range: 0.0...1.0, sensitivity: 1.0 / 200.0, onBox: captureBox))
+            }
+        }
+        let model = LiveScrollModel()
+        var capturedBox: ScrollWheelBindingBox<Double>?
+        let host = NSHostingView(rootView: ProbeView(model: model, captureBox: { capturedBox = $0 }))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 120, height: 24),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        let box = try #require(capturedBox)
+
+        // 20 consecutive +2.5% scrolls from 50% without manually touching box.binding -> must reach 100%!
+        for _ in 0..<20 {
+            box.handle(deltaY: 5.0, hasPreciseDeltas: true, isDirectionInverted: false, isMomentumTail: false)
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(5))
+            host.layoutSubtreeIfNeeded()
+        }
+        #expect(abs(model.value - 1.0) < 1e-5)
+
+        // Start at 80%, externally drop to 20%, then scroll 1 tick down -> must land on 17.5% (NOT 77.5%)!
+        model.value = 0.8
+        try await Task.sleep(for: .milliseconds(5))
+        host.layoutSubtreeIfNeeded()
+        model.value = 0.2
+        try await Task.sleep(for: .milliseconds(5))
+        host.layoutSubtreeIfNeeded()
+        box.handle(deltaY: -5.0, hasPreciseDeltas: true, isDirectionInverted: false, isMomentumTail: false)
+        #expect(abs(model.value - 0.175) < 1e-5)
+    }
+
     @Test("Software volume unmute at 0% with no prior saved volume stays at 0%")
     func softwareZeroUnmuteWithoutSavedStaysZero() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
