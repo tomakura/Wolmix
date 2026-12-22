@@ -114,8 +114,7 @@ private struct SampleRatePickerValue: View {
             Text(currentDisplay)
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(DesignTokens.Colors.textPrimary)
-            Image(systemName: "chevron.down")
-                .font(.system(size: 8, weight: .semibold))
+            LucideIcon(name: .chevronDown, size: 10, strokeWidth: 2.2)
                 .foregroundStyle(DesignTokens.Colors.textSecondary)
         }
         .padding(.horizontal, DesignTokens.Spacing.sm)
@@ -154,14 +153,12 @@ private struct DeviceIDValueCell: View {
                 .help(uid)
 
             Button(action: copyToClipboard) {
-                Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                    .font(.system(size: 10))
+                LucideIcon(name: copied ? .check : .copy, size: 11)
                     .foregroundStyle(
                         copied
                             ? DesignTokens.Colors.accentPrimary
                             : DesignTokens.Colors.textTertiary
                     )
-                    .contentTransition(.symbolEffect(.replace))
                     .frame(width: 14, height: 14)
                     .contentShape(Rectangle())
             }

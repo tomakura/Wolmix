@@ -41,6 +41,16 @@ enum LucideIconName: Sendable {
     case undo2
     case redo2
     case pencil
+    case square
+    case squareCheck
+    case command
+    case shieldAlert
+    case eye
+    case eyeOff
+    case pin
+    case gripHorizontal
+    case lock
+    case copy
 }
 
 struct LucideIcon: View {
@@ -267,6 +277,63 @@ struct LucideIcon: View {
             return [
                 polygon([(17, 3), (21, 7), (8, 20), (3, 21), (4, 16)]),
                 line(14.5, 5.5, 18.5, 9.5)
+            ]
+        case .square:
+            return [roundedRect(x: 3.5, y: 3.5, w: 17, h: 17, r: 3)]
+        case .squareCheck:
+            return [
+                roundedRect(x: 3.5, y: 3.5, w: 17, h: 17, r: 3),
+                polyline([(8.5, 12.2), (11, 14.8), (16, 9.2)])
+            ]
+        case .command:
+            return [
+                roundedRect(x: 3, y: 3, w: 6, h: 6, r: 3),
+                roundedRect(x: 15, y: 3, w: 6, h: 6, r: 3),
+                roundedRect(x: 3, y: 15, w: 6, h: 6, r: 3),
+                roundedRect(x: 15, y: 15, w: 6, h: 6, r: 3),
+                roundedRect(x: 9, y: 9, w: 6, h: 6, r: 0)
+            ]
+        case .shieldAlert:
+            return [
+                polygon([(12, 2.5), (20, 6), (20, 12), (17.5, 17.5), (12, 21.5), (6.5, 17.5), (4, 12), (4, 6)]),
+                line(12, 8.5, 12, 13),
+                line(12, 16, 12.01, 16)
+            ]
+        case .eye:
+            var upper = Path()
+            upper.move(to: CGPoint(x: 2.5, y: 12))
+            upper.addQuadCurve(to: CGPoint(x: 21.5, y: 12), control: CGPoint(x: 12, y: 3.5))
+            var lower = Path()
+            lower.move(to: CGPoint(x: 2.5, y: 12))
+            lower.addQuadCurve(to: CGPoint(x: 21.5, y: 12), control: CGPoint(x: 12, y: 20.5))
+            return [upper, lower, circle(cx: 12, cy: 12, r: 3)]
+        case .eyeOff:
+            var upper = Path()
+            upper.move(to: CGPoint(x: 2.5, y: 12))
+            upper.addQuadCurve(to: CGPoint(x: 21.5, y: 12), control: CGPoint(x: 12, y: 3.5))
+            var lower = Path()
+            lower.move(to: CGPoint(x: 2.5, y: 12))
+            lower.addQuadCurve(to: CGPoint(x: 21.5, y: 12), control: CGPoint(x: 12, y: 20.5))
+            return [upper, lower, circle(cx: 12, cy: 12, r: 3), line(3, 3, 21, 21)]
+        case .pin:
+            return [
+                line(12, 17, 12, 22),
+                polygon([(5, 17), (19, 17), (16.5, 12), (16.5, 6), (18, 4), (6, 4), (7.5, 6), (7.5, 12)])
+            ]
+        case .gripHorizontal:
+            return [
+                line(4, 9, 20, 9),
+                line(4, 15, 20, 15)
+            ]
+        case .lock:
+            return [
+                roundedRect(x: 4, y: 11, w: 16, h: 10, r: 2),
+                arc(cx: 12, cy: 11, r: 5, startDeg: 180, endDeg: 360)
+            ]
+        case .copy:
+            return [
+                roundedRect(x: 8.5, y: 8.5, w: 12, h: 12, r: 2),
+                polyline([(5.5, 15.5), (4.5, 15.5), (3.5, 14.5), (3.5, 5.5), (4.5, 4.5), (14.5, 4.5), (15.5, 5.5)])
             ]
         }
     }

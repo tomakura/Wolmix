@@ -136,25 +136,16 @@ struct ManualEQTests {
         #expect(abs(diff - 6.0) < 0.2)
     }
 
-    @Test func autoHeadroomPreventsClippingAndSpeakerProtectionCutsSubBass() {
+    @Test func autoHeadroomPreventsClipping() {
         let eq = ManualEQProcessor(sampleRate: 48000)
         var profile = AutoEQProfile.manualDefault
         profile.filters = [.init(type: .peaking, frequency: 1000, gainDB: 12, q: 1)]
         let compensation = ManualEQProcessor.autoHeadroomDB(for: profile, sampleRate: 48000)
         #expect(compensation < -11.8 && compensation > -12.2)
 
-        eq.updateProfile(profile, protection: .init(autoHeadroom: true, speakerProtection: false))
+        eq.updateProfile(profile, protection: .init(autoHeadroom: true))
         let peak = render(eq, hz: 1000).suffix(4096).max()!
         #expect(peak <= 1.0 && peak > 0.85)
-
-        // Mac built-in speaker protection adds 75 Hz Butterworth HPF -> strong attenuation at 35 Hz
-        var flat = AutoEQProfile.manualDefault
-        flat.filters = []
-        eq.updateProfile(flat, protection: .init(autoHeadroom: true, speakerProtection: true))
-        let subBass = render(eq, hz: 35).suffix(4096).max()!
-        let mid = render(eq, hz: 1000).suffix(4096).max()!
-        #expect(subBass < 0.30)
-        #expect(mid > 0.90)
     }
 
     @Test func smartDoubleClickChoosesFilterShapeByLocation() {

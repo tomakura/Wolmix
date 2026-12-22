@@ -11,9 +11,6 @@ struct ManualEQEditor: View {
     var isActive = true
     @Binding var history: EditHistory<AutoEQProfile>
     @Binding var autoHeadroom: Bool
-    @Binding var speakerProtection: Bool
-    var showSpeakerProtection: Bool = false
-    var isBuiltInSpeaker: Bool = false
     @State private var warn = false
 
     @State private var dragging = false
@@ -26,15 +23,10 @@ struct ManualEQEditor: View {
     private var index: Int { min(selection, max(0, value.filters.count - 1)) }
     private var value: AutoEQProfile { profile ?? bypassed ?? saved ?? .manualDefault }
     private var rate: Double { processor?.sampleRate ?? 48000 }
-    private var effectiveSpeakerProtection: Bool { showSpeakerProtection && speakerProtection }
 
     private var currentHeadroomDB: Double {
-        guard profile != nil && (autoHeadroom || effectiveSpeakerProtection) else { return 0 }
-        return ManualEQProcessor.autoHeadroomDB(
-            for: profile,
-            sampleRate: rate,
-            speakerProtection: effectiveSpeakerProtection
-        )
+        guard profile != nil && autoHeadroom else { return 0 }
+        return ManualEQProcessor.autoHeadroomDB(for: profile, sampleRate: rate)
     }
 
     var body: some View {
@@ -59,43 +51,20 @@ struct ManualEQEditor: View {
                 Spacer()
 
                 // Anti-clipping auto headroom toggle + live attenuation readout
-                HStack(spacing: 6) {
-                    Toggle(isOn: $autoHeadroom) {
-                        HStack(spacing: 4) {
-                            LucideIcon(name: .shieldCheck, size: 13)
-                                .foregroundStyle(autoHeadroom ? Color.accentColor : .secondary)
-                            Text("音割れ防止")
-                            if profile != nil && headroomDB < -0.05 {
-                                Text(String(format: "%.1f dB", headroomDB))
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(.secondary)
-                            }
+                Toggle(isOn: $autoHeadroom) {
+                    HStack(spacing: 4) {
+                        LucideIcon(name: .shieldCheck, size: 13)
+                            .foregroundStyle(autoHeadroom ? Color.accentColor : .secondary)
+                        Text("音割れ防止")
+                        if profile != nil && headroomDB < -0.05 {
+                            Text(String(format: "%.1f dB", headroomDB))
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
                         }
-                    }
-                    .toggleStyle(.switch)
-                    .help("EQで持ち上げた帯域のピークに合わせて全体のゲインを自動補正し、音割れ（クリッピング）を防ぎます。")
-
-                    if showSpeakerProtection {
-                        Divider().frame(height: 18)
-                        Toggle(isOn: $speakerProtection) {
-                            HStack(spacing: 4) {
-                                LucideIcon(name: .speaker, size: 13)
-                                    .foregroundStyle(speakerProtection ? Color.accentColor : .secondary)
-                                Text("スピーカー保護")
-                                if isBuiltInSpeaker && !speakerProtection {
-                                    Text("推奨")
-                                        .font(.system(size: 9, weight: .semibold))
-                                        .padding(.horizontal, 4)
-                                        .padding(.vertical, 1)
-                                        .background(Color.accentColor.opacity(0.18), in: Capsule())
-                                        .foregroundStyle(Color.accentColor)
-                                }
-                            }
-                        }
-                        .toggleStyle(.switch)
-                        .help("Mac内蔵スピーカーの特性に合わせて75 Hz以下の過度な振動を抑え、低域ブースト時のビビリや音割れを防ぎます。")
                     }
                 }
+                .toggleStyle(.switch)
+                .help("EQで持ち上げた帯域のピークに合わせて全体のゲインを自動補正し、音割れ（クリッピング）を防ぎます。")
             }
             .controlSize(.small)
             .padding(.horizontal, 20)
@@ -105,8 +74,7 @@ struct ManualEQEditor: View {
             let plot = EQPlot(
                 profile: value,
                 rate: rate,
-                headroomDB: headroomDB,
-                speakerProtection: effectiveSpeakerProtection
+                headroomDB: headroomDB
             )
             ZStack {
                 if let processor {
@@ -162,7 +130,10 @@ struct ManualEQEditor: View {
                             ForEach(value.filters.indices, id: \.self) { i in
                                 let band = value.filters[i]
                                 let tint = controlTint(i)
-                                Button { selection = i } label: {
+                                Button {
+                                    NSApp.keyWindow?.makeFirstResponder(nil)
+                                    selection = i
+                                } label: {
                                     HStack(spacing: 8) {
                                         Text(String(i + 1)).font(.caption.bold())
                                             .foregroundStyle(tint)
@@ -187,6 +158,7 @@ struct ManualEQEditor: View {
                     }.onChange(of: index) { _, next in reader.scrollTo(next) }
                 }
                 Button {
+                    NSApp.keyWindow?.makeFirstResponder(nil)
                     requestBand(.init(type: .peaking, frequency: 1000, gainDB: 0, q: 1))
                 } label: {
                     HStack(spacing: 5) {
@@ -238,6 +210,18 @@ struct ManualEQEditor: View {
                 onDelete: deleteSelectedBandIfPossible
             )
         )
+        .onAppear {
+            DispatchQueue.main.async {
+                NSApp.keyWindow?.makeFirstResponder(nil)
+            }
+        }
+        .onChange(of: profile != nil) { _, enabled in
+            if enabled {
+                DispatchQueue.main.async {
+                    NSApp.keyWindow?.makeFirstResponder(nil)
+                }
+            }
+        }
         .alert("EQの処理負荷が高くなっています", isPresented: $warn) {
             Button("追加", action: append)
             Button("キャンセル", role: .cancel) {}
@@ -696,19 +680,14 @@ struct EQPlot {
     let profile: AutoEQProfile
     let rate: Double
     let headroomDB: Double
-    let speakerProtection: Bool
     let coefficients: [Double]
     var upper: Double { min(20_000, rate / 2 - 1) }
 
-    init(profile: AutoEQProfile, rate: Double, headroomDB: Double = 0, speakerProtection: Bool = false) {
+    init(profile: AutoEQProfile, rate: Double, headroomDB: Double = 0) {
         self.profile = profile
         self.rate = rate
         self.headroomDB = headroomDB
-        self.speakerProtection = speakerProtection
-        var bands = profile.manualBands(sampleRate: rate)
-        if speakerProtection {
-            bands.insert(ManualEQProcessor.speakerProtectionFilter, at: 0)
-        }
+        let bands = profile.manualBands(sampleRate: rate)
         coefficients = BiquadMath.coefficientsForAutoEQFilters(
             bands, sampleRate: rate, profileOptimizedRate: rate)
     }
@@ -784,19 +763,6 @@ struct EQPlot {
                      at: CGPoint(x: -9, y: -17), anchor: .trailing)
             ctx.draw(Text("Hz").font(.caption2).foregroundColor(.secondary),
                      at: CGPoint(x: -9, y: size.height + 13), anchor: .trailing)
-
-            // Subtle speaker protection zone shading (< 75 Hz) when Mac speaker protection is active
-            if speakerProtection {
-                let cutoffX = size.width * log(75.0 / 20.0) / log(upper / 20.0)
-                ctx.fill(
-                    Path(CGRect(x: 0, y: 0, width: cutoffX, height: size.height)),
-                    with: .color(Color.cyan.opacity(0.06))
-                )
-                var cutLine = Path()
-                cutLine.move(to: CGPoint(x: cutoffX, y: 0))
-                cutLine.addLine(to: CGPoint(x: cutoffX, y: size.height))
-                ctx.stroke(cutLine, with: .color(Color.cyan.opacity(0.32)), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-            }
 
             func grid(_ start: CGPoint, _ end: CGPoint, _ major: Bool = false) {
                 var line = Path()
@@ -895,6 +861,7 @@ struct PlotInput: NSViewRepresentable {
         var input: PlotInput?
         private var dragging: Int?
         override var isFlipped: Bool { true }
+        override var acceptsFirstResponder: Bool { true }
 
         private func hit(_ p: CGPoint) -> Int? {
             guard let input else { return nil }
@@ -908,6 +875,7 @@ struct PlotInput: NSViewRepresentable {
         }
 
         override func mouseDown(with event: NSEvent) {
+            window?.makeFirstResponder(self)
             guard let input else { return }
             let p = convert(event.locationInWindow, from: nil)
             dragging = hit(p)

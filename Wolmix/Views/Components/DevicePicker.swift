@@ -111,9 +111,8 @@ struct DevicePicker: View {
             } else {
                 // Multi mode set but nothing valid selected — show the multi glyph
                 // so the user can always tell the app is on multi-routing.
-                Image(systemName: "hifispeaker.2.fill")
-                    .font(.system(size: 16))
-                    .symbolRenderingMode(.hierarchical)
+                LucideIcon(name: .speaker, size: 14)
+                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -134,18 +133,16 @@ struct DevicePicker: View {
                 .aspectRatio(contentMode: .fit)
                 .frame(width: 20, height: 20)
         } else {
-            Image(systemName: "speaker.wave.2")
-                .font(.system(size: 18))
-                .symbolRenderingMode(.hierarchical)
+            LucideIcon(name: .volume2, size: 15)
+                .foregroundStyle(.secondary)
         }
     }
 
     @ViewBuilder
     private var singleModeIcon: some View {
         if isFollowingDefault {
-            Image(systemName: "globe")
-                .font(.system(size: 15))
-                .symbolRenderingMode(.hierarchical)
+            LucideIcon(name: .volume2, size: 14)
+                .foregroundStyle(.secondary)
         } else if let device = devices.first(where: { $0.uid == selectedDeviceUID }),
                   let icon = displayIcon(for: device) {
             Image(nsImage: icon)
@@ -153,9 +150,8 @@ struct DevicePicker: View {
                 .aspectRatio(contentMode: .fit)
                 .frame(width: 20, height: 20)
         } else {
-            Image(systemName: "speaker.wave.2")
-                .font(.system(size: 15))
-                .symbolRenderingMode(.hierarchical)
+            LucideIcon(name: .volume2, size: 14)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -229,8 +225,7 @@ struct DevicePicker: View {
                 }
                 .frame(maxWidth: .infinity)
 
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .semibold))
+                LucideIcon(name: .chevronDown, size: 10, strokeWidth: 2.2)
                     .foregroundStyle(.secondary)
                     .rotationEffect(.degrees(isExpanded ? -180 : 0))
                     .animation(.easeInOut(duration: 0.25), value: isExpanded)
@@ -440,8 +435,7 @@ private struct DevicePickerRow: View {
 
                 // Default device star
                 if isDefaultDevice {
-                    Image(systemName: "star.fill")
-                        .font(.system(size: 9))
+                    LucideIcon(name: .star, size: 10)
                         .foregroundStyle(DesignTokens.Colors.textTertiary)
                 }
             }
@@ -465,15 +459,13 @@ private struct DevicePickerRow: View {
     private var selectionIndicator: some View {
         if isMultiMode {
             // Checkbox for multi mode
-            Image(systemName: isSelected ? "checkmark.square.fill" : "square")
-                .font(.system(size: 12))
+            LucideIcon(name: isSelected ? .squareCheck : .square, size: 13)
                 .foregroundStyle(isSelected ? DesignTokens.Colors.accentPrimary : DesignTokens.Colors.textTertiary)
                 .frame(width: 16)
         } else {
             // Checkmark for single mode (only show when selected)
             if isSelected {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 11, weight: .semibold))
+                LucideIcon(name: .check, size: 12, strokeWidth: 2.3)
                     .foregroundStyle(DesignTokens.Colors.accentPrimary)
                     .frame(width: 16)
             } else {
@@ -487,8 +479,7 @@ private struct DevicePickerRow: View {
     private var itemIcon: some View {
         switch item {
         case .systemAudio:
-            Image(systemName: "globe")
-                .font(.system(size: 13))
+            LucideIcon(name: .volume2, size: 13)
                 .frame(width: 16)
                 .foregroundStyle(isDisabled ? DesignTokens.Colors.textQuaternary : DesignTokens.Colors.textSecondary)
         case .device:
@@ -499,9 +490,9 @@ private struct DevicePickerRow: View {
                     .frame(width: 16, height: 16)
                     .opacity(isDisabled ? 0.4 : 1.0)
             } else {
-                Image(systemName: "speaker.wave.2")
-                    .font(.system(size: 13))
+                LucideIcon(name: .speaker, size: 13)
                     .frame(width: 16)
+                    .foregroundStyle(DesignTokens.Colors.textSecondary)
             }
         }
     }

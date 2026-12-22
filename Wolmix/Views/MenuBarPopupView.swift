@@ -649,8 +649,7 @@ struct MenuBarPopupView: View {
         HStack {
             Spacer()
             VStack(spacing: DesignTokens.Spacing.sm) {
-                Image(systemName: "speaker.slash")
-                    .font(.title)
+                LucideIcon(name: .volumeX, size: 26, strokeWidth: 1.6)
                     .foregroundStyle(DesignTokens.Colors.textTertiary)
                 Text("No apps playing audio")
                     .font(.callout)
@@ -1156,7 +1155,10 @@ struct MenuBarPopupView: View {
             if isWaiting {
                 if mode == .multi && selectedUIDs.isEmpty {
                     HStack(spacing: 6) {
-                        Label("\(app.name)：出力先が未選択のため無音です", systemImage: "exclamationmark.triangle.fill")
+                        HStack(spacing: 5) {
+                            LucideIcon(name: .alertTriangle, size: 12)
+                            Text("\(app.name)：出力先が未選択のため無音です")
+                        }
                             .foregroundStyle(DesignTokens.Colors.warningText)
                             .lineLimit(1)
                         Spacer()
@@ -1171,7 +1173,10 @@ struct MenuBarPopupView: View {
                 } else if !missingUIDs.isEmpty {
                     let missing = missingDevicesSummary(missingUIDs)
                     HStack(spacing: 6) {
-                        Label("\(app.name)：\(missing.short)（未接続・無音で待機中）", systemImage: "exclamationmark.triangle.fill")
+                        HStack(spacing: 5) {
+                            LucideIcon(name: .alertTriangle, size: 12)
+                            Text("\(app.name)：\(missing.short)（未接続・無音で待機中）")
+                        }
                             .foregroundStyle(DesignTokens.Colors.warningText)
                             .lineLimit(1)
                             .help(String(localized: "\(app.name)：\(missing.full)（未接続・無音で待機中）"))
@@ -1211,14 +1216,20 @@ struct MenuBarPopupView: View {
                     if isSelectedSubset {
                         let text = String(localized: "\(app.name)：一部未接続（\(missing.short)）")
                         let tooltip = String(localized: "\(app.name)：一部未接続（\(missing.full)）")
-                        Label(text, systemImage: "exclamationmark.triangle.fill")
+                        HStack(spacing: 5) {
+                            LucideIcon(name: .alertTriangle, size: 12)
+                            Text(text)
+                        }
                             .foregroundStyle(DesignTokens.Colors.warningText)
                             .lineLimit(1)
                             .help(tooltip)
                     } else {
                         let text = String(localized: "\(app.name)：\(missing.short)未接続→\(activeName)で再生中")
                         let tooltip = String(localized: "\(app.name)：\(missing.full)未接続→\(activeName)で再生中")
-                        Label(text, systemImage: "arrow.triangle.branch")
+                        HStack(spacing: 5) {
+                            LucideIcon(name: .gitBranch, size: 12)
+                            Text(text)
+                        }
                             .foregroundStyle(DesignTokens.Colors.textPrimary.opacity(0.82))
                             .lineLimit(1)
                             .help(tooltip)
@@ -1371,7 +1382,10 @@ struct MenuBarPopupView: View {
         if !missingUIDs.isEmpty && connectedTargetUIDs.isEmpty {
             let missing = missingDevicesSummary(missingUIDs)
             HStack(spacing: 6) {
-                Label("\(info.displayName)：\(missing.short)（未接続）", systemImage: "exclamationmark.triangle.fill")
+                HStack(spacing: 5) {
+                    LucideIcon(name: .alertTriangle, size: 12)
+                    Text("\(info.displayName)：\(missing.short)（未接続）")
+                }
                     .foregroundStyle(DesignTokens.Colors.warningText)
                     .lineLimit(1)
                     .help(String(localized: "\(info.displayName)：\(missing.full)（未接続）"))

@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Local window-scoped keyboard shortcut bridge for Undo (⌘Z), Redo (⇧⌘Z), and Delete/Backspace.
-/// Automatically yields to any active NSTextView field editor so text input is never hijacked.
+/// Automatically yields to an actively edited NSTextView field editor so text input is never hijacked.
 struct EditorKeyboardMonitor: NSViewRepresentable {
     var isActive: Bool
     var onUndo: () -> Bool
@@ -47,28 +47,33 @@ struct EditorKeyboardMonitor: NSViewRepresentable {
             guard monitor == nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 guard let self, self.isActive, let window = self.window,
-                      event.window === window, window.isKeyWindow else {
+                      event.window === window else {
                     return event
                 }
-                // Never intercept when editing text inside a TextField / search field.
-                if window.firstResponder is NSTextView {
-                    return event
-                }
-                let mods = event.modifierFlags.intersection([.command, .shift, .option, .control])
-                let chars = event.charactersIgnoringModifiers?.lowercased() ?? ""
-                if mods == [.command], chars == "z" {
-                    return self.onUndo() ? nil : event
-                }
-                if mods == [.command, .shift], chars == "z" {
-                    return self.onRedo() ? nil : event
-                }
-                if mods.isEmpty, (event.keyCode == 51 || event.keyCode == 117) {
-                    if let onDelete = self.onDelete, onDelete() {
-                        return nil
-                    }
-                }
-                return event
+                return self.handle(event, in: window) ? nil : event
             }
+        }
+
+        /// Handles ⌘Z / ⇧⌘Z / Delete. Exposed internally so unit tests can drive real NSEvents directly.
+        func handle(_ event: NSEvent, in window: NSWindow) -> Bool {
+            guard isActive else { return false }
+            // Yield only when the user is actively editing inside a text field.
+            if let textView = window.firstResponder as? NSTextView, textView.isEditable {
+                return false
+            }
+            let mods = event.modifierFlags.intersection([.command, .shift, .option, .control])
+            let chars = event.charactersIgnoringModifiers?.lowercased() ?? ""
+            let isZKey = event.keyCode == 6 || chars == "z"
+            if mods == [.command], isZKey {
+                return onUndo()
+            }
+            if mods == [.command, .shift], isZKey {
+                return onRedo()
+            }
+            if mods.isEmpty, (event.keyCode == 51 || event.keyCode == 117) {
+                return onDelete?() ?? false
+            }
+            return false
         }
 
         func uninstall() {

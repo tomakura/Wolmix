@@ -412,6 +412,7 @@ struct PluginChainView: View {
     }
 
     private func mutateSlots(_ change: (inout [PluginSlot]) -> Void) {
+        NSApp.keyWindow?.makeFirstResponder(nil)
         let before = slots
         var next = slots
         change(&next)

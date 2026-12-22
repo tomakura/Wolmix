@@ -29,11 +29,14 @@ struct PairedDeviceRow: View {
 
             // Inline error (between name and button)
             if let error = errorMessage {
-                Label(error, systemImage: "exclamationmark.triangle.fill")
-                    .font(DesignTokens.Typography.caption)
-                    .foregroundStyle(DesignTokens.Colors.textTertiary)
-                    .lineLimit(1)
-                    .help(error)
+                HStack(spacing: 4) {
+                    LucideIcon(name: .alertTriangle, size: 11)
+                    Text(error)
+                }
+                .font(DesignTokens.Typography.caption)
+                .foregroundStyle(DesignTokens.Colors.textTertiary)
+                .lineLimit(1)
+                .help(error)
             }
 
             // Connect button or spinner

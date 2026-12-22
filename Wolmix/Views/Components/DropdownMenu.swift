@@ -53,8 +53,7 @@ struct DropdownMenu<Item: Identifiable, Label: View, ItemContent: View>: View wh
 
                 Spacer(minLength: 4)
 
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .semibold))
+                LucideIcon(name: .chevronDown, size: 10, strokeWidth: 2.2)
                     .foregroundStyle(.secondary)
                     .rotationEffect(.degrees(isExpanded ? -180 : 0))
                     .animation(.easeInOut(duration: 0.25), value: isExpanded)
@@ -233,8 +232,7 @@ struct GroupedDropdownMenu<Section: Identifiable & Hashable, Item: Identifiable,
 
                 Spacer(minLength: 4)
 
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .semibold))
+                LucideIcon(name: .chevronDown, size: 10, strokeWidth: 2.2)
                     .foregroundStyle(.secondary)
                     .rotationEffect(.degrees(isExpanded ? -180 : 0))
                     .animation(.easeInOut(duration: 0.25), value: isExpanded)

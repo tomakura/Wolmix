@@ -9,7 +9,6 @@ struct MixSnapshot: Codable, Equatable {
     var manual: AutoEQProfile?
     var manualEnabled = false
     var eqAutoHeadroom: Bool?
-    var speakerProtection: Bool?
     var outputGainDB: Float?
     var outputMuted: Bool?
     var bypass: Bool?
@@ -19,7 +18,6 @@ struct MixSnapshot: Codable, Equatable {
     var outputEffects: [PluginSlot]?
 
     var isEQAutoHeadroomEnabled: Bool { eqAutoHeadroom ?? true }
-    var isSpeakerProtectionEnabled: Bool { speakerProtection ?? false }
 
     mutating func removeTemporaryApps() {
         volumes.removeTemporaryApps()

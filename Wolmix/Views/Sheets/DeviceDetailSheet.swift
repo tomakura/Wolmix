@@ -105,8 +105,7 @@ struct DeviceDetailSheet: View {
 
     private func hogModeRow(_ text: String) -> some View {
         HStack(spacing: DesignTokens.Spacing.xs) {
-            Image(systemName: "lock.fill")
-                .font(.system(size: 10, weight: .semibold))
+            LucideIcon(name: .lock, size: 11)
                 .foregroundStyle(DesignTokens.Colors.textSecondary)
             Text(text)
                 .font(DesignTokens.Typography.caption)
@@ -121,8 +120,7 @@ struct DeviceDetailSheet: View {
 
     private func errorBanner(_ text: String) -> some View {
         HStack(spacing: DesignTokens.Spacing.xs) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 10, weight: .semibold))
+            LucideIcon(name: .alertTriangle, size: 11)
                 .foregroundStyle(DesignTokens.Colors.mutedIndicator)
             Text(text)
                 .font(DesignTokens.Typography.caption)

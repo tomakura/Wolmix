@@ -9,9 +9,7 @@ struct MediaKeyOfflineCard: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: DesignTokens.Spacing.sm) {
-            Image(systemName: "exclamationmark.circle.fill")
-                .font(.system(size: 18, weight: .medium))
-                .symbolRenderingMode(.hierarchical)
+            LucideIcon(name: .alertTriangle, size: 17)
                 .foregroundStyle(Color(nsColor: .systemOrange))
                 .frame(width: DesignTokens.Dimensions.settingsIconWidth, alignment: .center)
                 .padding(.top, 2)
@@ -31,8 +29,7 @@ struct MediaKeyOfflineCard: View {
 
                 Button(action: onRetry) {
                     HStack(spacing: DesignTokens.Spacing.xs) {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 10, weight: .medium))
+                        LucideIcon(name: .refreshCw, size: 11)
                         Text("Retry")
                     }
                     .font(DesignTokens.Typography.pickerText)

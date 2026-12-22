@@ -18,31 +18,17 @@ extension AutoEQProfile {
 final class ManualEQProcessor: @unchecked Sendable, BiquadProcessable {
     struct Protection: Equatable, Sendable {
         var autoHeadroom: Bool = false
-        var speakerProtection: Bool = false
 
         static let off = Protection()
     }
-
-    /// Mac built-in speaker acoustic protection filter: 75 Hz 2nd-order Butterworth high-pass
-    /// prevents micro-driver over-excursion and sub-bass buzzing without thinning speech/music body.
-    static let speakerProtectionFilter = AutoEQFilter(
-        type: .highPass,
-        frequency: 75,
-        gainDB: 0,
-        q: 0.7071
-    )
 
     /// Computes the negative gain compensation (in dB, always <= 0) needed so the combined EQ +
     /// preamp response does not exceed 0 dB across the audible band.
     static func autoHeadroomDB(
         for profile: AutoEQProfile?,
-        sampleRate: Double,
-        speakerProtection: Bool = false
+        sampleRate: Double
     ) -> Double {
-        var bands = profile?.manualBands(sampleRate: sampleRate) ?? []
-        if speakerProtection {
-            bands.insert(speakerProtectionFilter, at: 0)
-        }
+        let bands = profile?.manualBands(sampleRate: sampleRate) ?? []
         let preamp = Double(min(24, max(-24, profile?.preampDB ?? 0)))
         guard !bands.isEmpty || preamp > 0 else { return 0 }
 
@@ -82,10 +68,6 @@ final class ManualEQProcessor: @unchecked Sendable, BiquadProcessable {
             let db = responseDB(hz)
             if db > maxDB { maxDB = db }
         }
-        // Extra safety margin (-0.3 dB) when Mac speaker protection is also active.
-        if speakerProtection && maxDB > 0 {
-            return -(maxDB + 0.3)
-        }
         return maxDB > 0 ? -maxDB : 0
     }
 
@@ -108,20 +90,13 @@ final class ManualEQProcessor: @unchecked Sendable, BiquadProcessable {
         let rate: Double
         let softLimit: Bool
 
-        init(_ profile: AutoEQProfile?, protection: Protection, rate: Double) {
+        init(_ profile: AutoEQProfile, protection: Protection, rate: Double) {
             self.rate = rate
-            self.softLimit = protection.autoHeadroom || protection.speakerProtection
-            var bands = profile?.manualBands(sampleRate: rate) ?? []
-            if protection.speakerProtection {
-                bands.insert(ManualEQProcessor.speakerProtectionFilter, at: 0)
-            }
-            let preampDB = Double(min(24, max(-24, profile?.preampDB ?? 0)))
-            let headroomDB = (protection.autoHeadroom || protection.speakerProtection)
-                ? ManualEQProcessor.autoHeadroomDB(
-                    for: profile,
-                    sampleRate: rate,
-                    speakerProtection: protection.speakerProtection
-                )
+            self.softLimit = protection.autoHeadroom
+            let bands = profile.manualBands(sampleRate: rate)
+            let preampDB = Double(min(24, max(-24, profile.preampDB)))
+            let headroomDB = protection.autoHeadroom
+                ? ManualEQProcessor.autoHeadroomDB(for: profile, sampleRate: rate)
                 : 0
             gain = pow(10, (preampDB + headroomDB) / 20)
             let c = BiquadMath.coefficientsForAutoEQFilters(
@@ -181,11 +156,7 @@ final class ManualEQProcessor: @unchecked Sendable, BiquadProcessable {
     private func rebuild() {
         dispatchPrecondition(condition: .onQueue(.main))
         if let current { retired.append(current) }
-        if profile != nil || protection.speakerProtection {
-            current = Cascade(profile, protection: protection, rate: sampleRate)
-        } else {
-            current = nil
-        }
+        current = profile.map { Cascade($0, protection: protection, rate: sampleRate) }
         published.store(current.map { Unmanaged.passUnretained($0).toOpaque() }, ordering: .sequentiallyConsistent)
         // The reader sets its flag before fetching the pointer. Once idle, no future
         // reader can acquire a retired cascade. Never destroy one on the HAL thread.

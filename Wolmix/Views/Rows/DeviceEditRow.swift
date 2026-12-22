@@ -55,8 +55,7 @@ struct DeviceEditRow<ExpandedContent: View>: View {
 
     private var headerRow: some View {
         HStack(spacing: DesignTokens.Spacing.sm) {
-            Image(systemName: "line.3.horizontal")
-                .font(.system(size: 12, weight: .medium))
+            LucideIcon(name: .gripHorizontal, size: 13)
                 .foregroundStyle(DesignTokens.Colors.textTertiary)
                 .frame(width: 16)
 
@@ -110,18 +109,17 @@ struct DeviceEditRow<ExpandedContent: View>: View {
                         .resizable()
                         .aspectRatio(contentMode: .fit)
                 } else {
-                    Image(systemName: isInputDevice ? "mic" : "speaker.wave.2")
-                        .symbolRenderingMode(.hierarchical)
+                    LucideIcon(name: isInputDevice ? .mic : .volume2, size: 14)
                         .foregroundStyle(.secondary)
                 }
             }
             .frame(width: DesignTokens.Dimensions.iconSize, height: DesignTokens.Dimensions.iconSize)
             .overlay(alignment: .bottomTrailing) {
                 if isIconHovered {
-                    Image(systemName: "pencil.circle.fill")
-                        .font(.system(size: 9))
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(Color.white, DesignTokens.Colors.accentPrimary)
+                    LucideIcon(name: .pencil, size: 9, strokeWidth: 2.2)
+                        .foregroundStyle(Color.white)
+                        .padding(2)
+                        .background(Circle().fill(DesignTokens.Colors.accentPrimary))
                         .offset(x: 3, y: 3)
                 }
             }
@@ -147,14 +145,12 @@ struct DeviceEditRow<ExpandedContent: View>: View {
         Button {
             onToggleHidden()
         } label: {
-            Image(systemName: isHidden ? "eye.slash" : "eye")
-                .font(.system(size: 11))
+            LucideIcon(name: isHidden ? .eyeOff : .eye, size: 12)
                 .foregroundStyle(
                     isDefault
                         ? DesignTokens.Colors.textTertiary.opacity(0.4)
                         : (isHidden ? DesignTokens.Colors.mutedIndicator : DesignTokens.Colors.textTertiary)
                 )
-                .contentTransition(.symbolEffect(.replace))
                 .frame(
                     minWidth: DesignTokens.Dimensions.minTouchTarget,
                     minHeight: DesignTokens.Dimensions.minTouchTarget
@@ -175,16 +171,14 @@ struct DeviceEditRow<ExpandedContent: View>: View {
             onToggleExpand()
         } label: {
             ZStack {
-                Image(systemName: "info.circle")
+                LucideIcon(name: .info, size: 13)
                     .opacity(isExpanded ? 0 : 1)
                     .rotationEffect(.degrees(isExpanded ? 90 : 0))
 
-                Image(systemName: "xmark")
+                LucideIcon(name: .x, size: 12, strokeWidth: 2.2)
                     .opacity(isExpanded ? 1 : 0)
                     .rotationEffect(.degrees(isExpanded ? 0 : -90))
             }
-            .font(.system(size: 12))
-            .symbolRenderingMode(.hierarchical)
             .foregroundStyle(infoButtonColor)
             .frame(
                 minWidth: DesignTokens.Dimensions.minTouchTarget,

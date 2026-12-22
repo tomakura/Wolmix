@@ -35,9 +35,7 @@ struct AppEditRow: View {
                 Button {
                     onTogglePin()
                 } label: {
-                    Image(systemName: isPinned ? "pin.fill" : "pin")
-                        .font(.system(size: 12))
-                        .symbolRenderingMode(.hierarchical)
+                    LucideIcon(name: .pin, size: 13)
                         .foregroundStyle(pinColor)
                         .frame(
                             minWidth: DesignTokens.Dimensions.minTouchTarget,
@@ -57,9 +55,7 @@ struct AppEditRow: View {
             Button {
                 onToggleVisibility()
             } label: {
-                Image(systemName: isIgnored ? "eye.slash" : "eye")
-                    .font(.system(size: 13))
-                    .symbolRenderingMode(.hierarchical)
+                LucideIcon(name: isIgnored ? .eyeOff : .eye, size: 14)
                     .foregroundStyle(eyeColor)
                     .frame(
                         minWidth: DesignTokens.Dimensions.minTouchTarget,

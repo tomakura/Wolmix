@@ -6,7 +6,7 @@ struct PermissionBannerView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            Image(systemName: "waveform").font(.title2).foregroundStyle(.secondary)
+            LucideIcon(name: .audioWaveform, size: 22).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 6) {
                 Text("アプリごとに音量を調整").font(.headline)
                 Text("アプリの音量調整とレベル表示には、システム音声の収録許可が必要です。")

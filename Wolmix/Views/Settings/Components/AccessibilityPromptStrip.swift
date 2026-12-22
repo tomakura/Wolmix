@@ -21,12 +21,9 @@ struct AccessibilityPromptStrip: View {
 
     var body: some View {
         HStack(spacing: DesignTokens.Spacing.sm) {
-            Image(systemName: showingGrantedFlourish ? "checkmark.shield.fill" : "exclamationmark.shield.fill")
-                .font(.system(size: 12, weight: .medium))
-                .symbolRenderingMode(.hierarchical)
+            LucideIcon(name: showingGrantedFlourish ? .shieldCheck : .shieldAlert, size: 14)
                 .foregroundStyle(iconColor)
                 .frame(width: 28, alignment: .center)
-                .contentTransition(.symbolEffect(.replace))
 
             Text(LocalizedStringKey(message))
                 .font(DesignTokens.Typography.rowDescription)
@@ -42,8 +39,7 @@ struct AccessibilityPromptStrip: View {
                 Button(action: { accessibility.requestAccess() }) {
                     HStack(spacing: 3) {
                         Text("Grant")
-                        Image(systemName: "arrow.up.right.square")
-                            .font(.system(size: 9, weight: .medium))
+                        LucideIcon(name: .externalLink, size: 10)
                     }
                     .font(DesignTokens.Typography.pickerText)
                     .foregroundStyle(DesignTokens.Colors.accentPrimary)

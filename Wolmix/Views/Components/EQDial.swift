@@ -182,10 +182,14 @@ struct EQDial: View {
                 Capsule().fill(.primary).frame(width: 2, height: diameter * 0.24).offset(y: -diameter / 4)
                     .rotationEffect(.degrees(-135 + fraction * 270))
             }.frame(width: diameter, height: diameter).contentShape(Circle())
-            .onTapGesture(count: 2) { value = limits.contains(0) ? 0 : (unit == "Hz" ? 1000 : 1) }
+            .onTapGesture(count: 2) {
+                NSApp.keyWindow?.makeFirstResponder(nil)
+                value = limits.contains(0) ? 0 : (unit == "Hz" ? 1000 : 1)
+            }
             .gesture(DragGesture(minimumDistance: 1).onChanged { drag in
                 // Releasing Shift before the mouse must not cause a sudden gain jump.
                 if dragState == nil {
+                    NSApp.keyWindow?.makeFirstResponder(nil)
                     dragState = (fraction, NSEvent.modifierFlags.contains(.shift) ? 900 : 180)
                 }
                 if let dragState { adjust(dragState.origin - drag.translation.height / dragState.travel) }
@@ -200,6 +204,7 @@ struct EQDial: View {
                         TextField(title, value: $value, format: .number.precision(.fractionLength(1)))
                             .textFieldStyle(.plain).monospacedDigit().font(.body.weight(.medium))
                             .fixedSize().frame(minWidth: 24).accessibilityLabel(Text(title))
+                            .onSubmit { NSApp.keyWindow?.makeFirstResponder(nil) }
                         Text("dB").font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -209,6 +214,7 @@ struct EQDial: View {
                     TextField(unit, value: $value, format: .number.grouping(.never).precision(.fractionLength(unit == "Q" ? 2 : (unit == "Hz" ? 0 : 1))))
                         .textFieldStyle(.plain).font(.system(size: 17, weight: .medium, design: .monospaced))
                         .frame(width: 84).accessibilityLabel(label)
+                        .onSubmit { NSApp.keyWindow?.makeFirstResponder(nil) }
                 }
             }
         }

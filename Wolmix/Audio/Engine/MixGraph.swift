@@ -175,19 +175,14 @@ final class MixGraph {
                 let bypass = mix.bypass == true
                 let deviceGain = monitor.outputProcessingGain(for: device.id)
                 let muted = mix.outputMuted == true || monitor.muteStates[device.id] == true
-                let outputProtection = ManualEQProcessor.Protection(
-                    autoHeadroom: mix.isEQAutoHeadroomEnabled,
-                    speakerProtection: mix.isSpeakerProtectionEnabled
+                let protection = ManualEQProcessor.Protection(
+                    autoHeadroom: mix.isEQAutoHeadroomEnabled
                 )
                 dest.strip.update(gain: muted ? 0 : deviceGain * pow(10, (mix.outputGainDB ?? 0)/20),
                                   bypassed: bypass, auto: engine.autoEQProfileForActivation(deviceUID: uid),
                                   usePreamp: store.autoEQPreampEnabled, profile: mix.manualEnabled ? mix.manual : nil,
-                                  protection: outputProtection,
+                                  protection: protection,
                                   plugins: mix.outputEffects ?? [])
-                let appProtection = ManualEQProcessor.Protection(
-                    autoHeadroom: mix.isEQAutoHeadroomEnabled,
-                    speakerProtection: false
-                )
                 var edges: [ObjectIdentifier: Edge] = [:]
                 for (_, tap) in members {
                     let key = tap.app.persistenceIdentifier
@@ -197,7 +192,7 @@ final class MixGraph {
                     edge.strip.update(gain: mix.mutes[key] == true ? 0 : gain, bypassed: bypass,
                                       eq: mix.curves[key] ?? .flat,
                                       profile: mix.disabledManualApps?.contains(key) == true ? nil : mix.appManual?[key],
-                                      protection: appProtection,
+                                      protection: protection,
                                       plugins: mix.appEffects?[key] ?? [])
                     let level = (monitor.volumes[device.id] ?? 1) * (mix.volumes[key] ?? 1)
                     edge.strip.loudness(normalize: store.appSettings.loudnessEqualizationEnabled,

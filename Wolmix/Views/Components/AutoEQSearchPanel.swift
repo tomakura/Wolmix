@@ -185,8 +185,7 @@ struct AutoEQSearchPanel: View {
 
     private var emptyStateView: some View {
         VStack(spacing: DesignTokens.Spacing.xs) {
-            Image(systemName: "wand.and.sparkles")
-                .font(.system(size: 20))
+            LucideIcon(name: .slidersHorizontal, size: 20)
                 .foregroundStyle(DesignTokens.Colors.autoEQEmptyIcon)
 
             Text("No correction active")
@@ -267,9 +266,7 @@ struct AutoEQSearchPanel: View {
                     Button {
                         onToggleFavorite(id)
                     } label: {
-                        Image(systemName: isFavorited ? "star.fill" : "star")
-                            .font(.system(size: 11))
-                            .symbolRenderingMode(.hierarchical)
+                        LucideIcon(name: .star, size: 12)
                             .foregroundStyle(
                                 starColor(isFavorited: isFavorited, isStarHovered: isStarHovered)
                             )
@@ -286,8 +283,7 @@ struct AutoEQSearchPanel: View {
                     Button {
                         onSelect(nil)
                     } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 9, weight: .medium))
+                        LucideIcon(name: .x, size: 10, strokeWidth: 2.2)
                             .foregroundStyle(
                                 hoveredID == "_remove"
                                     ? DesignTokens.Colors.textSecondary
@@ -355,8 +351,7 @@ struct AutoEQSearchPanel: View {
 
     private var searchField: some View {
         HStack(spacing: DesignTokens.Spacing.sm) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 12))
+            LucideIcon(name: .search, size: 13)
                 .foregroundStyle(DesignTokens.Colors.textTertiary)
 
             TextField("Search headphones...", text: $searchText)
@@ -367,13 +362,14 @@ struct AutoEQSearchPanel: View {
                 .accessibilityLabel("Search headphones")
 
             if !searchText.isEmpty {
-                Button("Clear search", systemImage: "xmark.circle.fill") {
+                Button {
                     searchText = ""
+                } label: {
+                    LucideIcon(name: .x, size: 11, strokeWidth: 2.2)
                 }
-                .labelStyle(.iconOnly)
                 .buttonStyle(.plain)
-                .font(.system(size: 11))
                 .foregroundStyle(DesignTokens.Colors.textTertiary)
+                .accessibilityLabel("Clear search")
             }
         }
         .padding(.horizontal, DesignTokens.Spacing.sm)
@@ -466,8 +462,7 @@ struct AutoEQSearchPanel: View {
         if case .error(let message) = profileManager.catalogState,
            profileManager.catalogEntries.isEmpty {
             HStack(spacing: DesignTokens.Spacing.xs) {
-                Image(systemName: "exclamationmark.triangle")
-                    .font(.system(size: 10))
+                LucideIcon(name: .alertTriangle, size: 11)
                 Text(message)
                     .font(.system(size: 10))
             }
@@ -485,8 +480,7 @@ struct AutoEQSearchPanel: View {
             onImport()
         } label: {
             HStack {
-                Image(systemName: "square.and.arrow.down")
-                    .font(.system(size: 10))
+                LucideIcon(name: .download, size: 11)
                 Text("Import ParametricEQ.txt...")
                     .font(.system(size: 11))
             }
@@ -581,8 +575,7 @@ struct AutoEQSearchPanel: View {
                 )
 
                 if isSelected {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 10, weight: .bold))
+                    LucideIcon(name: .check, size: 11, strokeWidth: 2.3)
                         .foregroundStyle(Color.accentColor)
                 }
             }
@@ -621,9 +614,7 @@ struct AutoEQSearchPanel: View {
             Button {
                 onToggleFavorite(id)
             } label: {
-                Image(systemName: isFavorited ? "star.fill" : "star")
-                    .font(.system(size: 10))
-                    .symbolRenderingMode(.hierarchical)
+                LucideIcon(name: .star, size: 11)
                     .foregroundStyle(
                         starColor(isFavorited: isFavorited, isStarHovered: isStarHovered)
                     )

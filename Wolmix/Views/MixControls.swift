@@ -184,6 +184,10 @@ enum MixWindow {
         }
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
+        // Prevent AppKit from auto-focusing the Preamp TextField and hijacking ⌘Z / ⇧⌘Z / Delete.
+        DispatchQueue.main.async {
+            window?.makeFirstResponder(nil)
+        }
     }
 }
 
@@ -304,8 +308,7 @@ struct MixEditor: View {
                             id: slot.id,
                             key: key,
                             effects: effects,
-                            graphHeight: max(270, space.size.height - 198),
-                            isBuiltInSpeaker: device?.isMacBuiltInSpeaker == true
+                            graphHeight: max(270, space.size.height - 198)
                         )
                         .id("\(uid):\(slot.id):\(key)")
                     }
@@ -325,7 +328,6 @@ private struct StripEditor: View {
     let key: String
     let effects: Bool
     let graphHeight: CGFloat
-    let isBuiltInSpeaker: Bool
     private var store: SettingsManager { engine.settingsManager }
     private var mix: MixSnapshot { store.snapshot(for: uid) }
     private func edit(_ change: (inout MixSnapshot) -> Void) {
@@ -358,10 +360,6 @@ private struct StripEditor: View {
             get: { mix.isEQAutoHeadroomEnabled },
             set: { enabled in edit { $0.eqAutoHeadroom = enabled } }
         )
-        let speakerProtection = Binding<Bool>(
-            get: { mix.isSpeakerProtectionEnabled },
-            set: { enabled in edit { $0.speakerProtection = enabled } }
-        )
         let scope = MixEditorSession.Scope(uid: uid, profileID: id, appKey: key)
         ManualEQEditor(
             profile: manual,
@@ -371,10 +369,7 @@ private struct StripEditor: View {
             bypassed: store.editorSession.bypassedBinding(for: scope),
             isActive: !effects,
             history: store.editorSession.eqHistoryBinding(for: scope),
-            autoHeadroom: autoHeadroom,
-            speakerProtection: speakerProtection,
-            showSpeakerProtection: key.isEmpty,
-            isBuiltInSpeaker: isBuiltInSpeaker
+            autoHeadroom: autoHeadroom
         )
         .frame(height: effects ? 0 : nil).clipped()
         .allowsHitTesting(!effects).accessibilityHidden(effects)

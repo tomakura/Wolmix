@@ -27,7 +27,9 @@ struct SettingsRootView: View {
                     deviceVolumeMonitor.setSystemFollowDefault()
                 }
             )
-            .tabItem { Label("General", systemImage: "gearshape") }
+            .tabItem {
+                Label { Text("General") } icon: { Image(nsImage: LucideIcon.nsImage(for: .settings, size: 15)) }
+            }
             .tag(Section.general)
 
             AudioTab(
@@ -35,7 +37,9 @@ struct SettingsRootView: View {
                 audioEngine: audioEngine,
                 deviceVolumeMonitor: deviceVolumeMonitor
             )
-            .tabItem { Label("Audio", systemImage: "speaker.wave.2") }
+            .tabItem {
+                Label { Text("Audio") } icon: { Image(nsImage: LucideIcon.nsImage(for: .volume2, size: 15)) }
+            }
             .tag(Section.audio)
 
             ShortcutsTab(
@@ -45,11 +49,15 @@ struct SettingsRootView: View {
                 mediaKeyMonitor: mediaKeyMonitor,
                 shortcutsRegistry: shortcutsRegistry
             )
-            .tabItem { Label("Shortcuts", systemImage: "command") }
+            .tabItem {
+                Label { Text("Shortcuts") } icon: { Image(nsImage: LucideIcon.nsImage(for: .command, size: 15)) }
+            }
             .tag(Section.shortcuts)
 
             AboutTab(settings: settings)
-                .tabItem { Label("About", systemImage: "info.circle") }
+                .tabItem {
+                    Label { Text("About") } icon: { Image(nsImage: LucideIcon.nsImage(for: .info, size: 15)) }
+                }
                 .tag(Section.about)
         }
         .frame(width: 720, height: 560)
