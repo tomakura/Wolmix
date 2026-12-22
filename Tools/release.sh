@@ -1,6 +1,6 @@
 #!/bin/bash
-# Build, persistently self-sign (preserving macOS TCC permissions across updates),
-# verify, and package a Release ZIP for Wolmix.
+# Build, cleanly stage (zero provenance/AppleDouble xattrs), persistently self-sign
+# (preserving macOS TCC permissions across updates), verify, and package a Release DMG for Wolmix.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -34,8 +34,18 @@ xcodebuild build \
     -derivedDataPath "$DERIVED_DATA" \
     -quiet
 
-APP="$DERIVED_DATA/Build/Products/Release/Wolmix.app"
+BUILT_APP="$DERIVED_DATA/Build/Products/Release/Wolmix.app"
+STAGE=$(mktemp -d)
+trap 'rm -rf "$STAGE"' EXIT
+
+DMG_ROOT="$STAGE/dmg"
+mkdir -p "$DMG_ROOT"
+APP="$DMG_ROOT/Wolmix.app"
 HELPER="$APP/Contents/MacOS/WolmixPluginHost"
+
+echo "==> Staging clean app bundle without extended attributes or resource forks..."
+ditto --norsrc --noextattr "$BUILT_APP" "$APP"
+xattr -cr "$APP"
 
 echo "==> Signing inside-out with '$CERT_NAME' ($SHA1)..."
 codesign --force --sign "$SHA1" \
@@ -50,7 +60,7 @@ codesign --force --sign "$SHA1" \
     --requirements "=designated => identifier \"jp.tomakura.Wolmix\" and certificate root = H\"$SHA1\"" \
     "$APP"
 
-echo "==> Verifying signature and stable Designated Requirement..."
+echo "==> Verifying signature, stable Designated Requirement, and clean metadata..."
 codesign --verify --deep --strict --verbose=2 "$APP"
 DR=$(codesign -dr - "$APP" 2>&1)
 echo "$DR"
@@ -58,11 +68,33 @@ if echo "$DR" | grep -qi "cdhash"; then
     echo "Error: Designated Requirement unexpectedly contains cdhash (TCC permissions would reset on update)." >&2
     exit 1
 fi
+if [[ -n "$(find "$APP" -type f -links +1)" ]]; then
+    echo "Error: Unexpected hard-linked files found inside $APP." >&2
+    exit 1
+fi
+xattr -cr "$APP"
 
+echo "==> Packaging clean DMG..."
+ln -s /Applications "$DMG_ROOT/Applications"
 mkdir -p build
-ZIP="build/Wolmix-v${VERSION}.zip"
-rm -f "$ZIP" build/Wolmix-local.zip
-ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
-cp "$ZIP" build/Wolmix-local.zip
-shasum -a 256 "$ZIP"
-ls -lh "$ZIP"
+DMG="build/Wolmix-v${VERSION}.dmg"
+rm -f "$DMG"
+hdiutil create \
+    -volname "Wolmix ${VERSION}" \
+    -srcfolder "$DMG_ROOT" \
+    -ov \
+    -format UDZO \
+    "$DMG" >/dev/null
+
+codesign --force --sign "$SHA1" "$DMG"
+
+echo "==> Verifying mounted DMG contents..."
+MOUNT="$STAGE/mount"
+mkdir -p "$MOUNT"
+hdiutil attach "$DMG" -mountpoint "$MOUNT" -nobrowse -readonly >/dev/null
+trap 'hdiutil detach "$MOUNT" -quiet 2>/dev/null || true; rm -rf "$STAGE"' EXIT
+codesign --verify --deep --strict "$MOUNT/Wolmix.app"
+hdiutil detach "$MOUNT" -quiet
+
+shasum -a 256 "$DMG"
+ls -lh "$DMG"
