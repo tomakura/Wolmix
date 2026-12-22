@@ -241,6 +241,77 @@ struct MixControlsTests {
             appSelection.key = "com.apple.Music"
             try await capture(MixEditor(engine: engine, selection: appSelection), "eq-app", 940, 760)
             try await capture(MixEditor(engine: engine), "light", 940, 760, light: true)
+
+            if let demoDir = ProcessInfo.processInfo.environment["WOLMIX_DEMO_SHOTS_DIR"], !demoDir.isEmpty {
+                let outURL = URL(fileURLWithPath: demoDir, isDirectory: true)
+                try FileManager.default.createDirectory(at: outURL, withIntermediateDirectories: true)
+                func saveDemo<V: View>(_ view: V, _ file: String, _ w: CGFloat, _ h: CGFloat) async throws {
+                    let content = view.environment(\.locale, Locale(identifier: "ja"))
+                        .environment(\.colorScheme, .dark)
+                        .frame(width: w, height: h, alignment: .top)
+                        .background(Color(white: 0.13))
+                    let host = NSHostingView(rootView: content)
+                    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: w, height: h),
+                                          styleMask: .borderless, backing: .buffered, defer: false)
+                    window.appearance = NSAppearance(named: .darkAqua)
+                    window.contentView = host
+                    host.layoutSubtreeIfNeeded()
+                    try await Task.sleep(for: .milliseconds(160))
+                    host.layoutSubtreeIfNeeded()
+                    let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                    host.cacheDisplay(in: host.bounds, to: bitmap)
+                    let data = try #require(bitmap.representation(using: .png, properties: [:]))
+                    try data.write(to: outURL.appendingPathComponent(file))
+                }
+
+                // Configure clean unmuted software-tier levels without touching system hardware volume.
+                let levels: [Float] = [0.72, 0.85, 0.60, 0.50]
+                for (i, out) in outputs.enumerated() {
+                    store.setDeviceVolumeTierOverride(for: out.uid, to: .software)
+                    monitor.setMute(for: out.id, to: false)
+                    monitor.setVolume(for: out.id, to: out.id == original ? 0.72 : levels[i % levels.count])
+                }
+                let catalog = PluginDescriptor.catalog
+                let preferred = ["AUDynamicsProcessor", "AUDelay", "AULowpass", "AUReverb2"]
+                var demoFX: [PluginSlot] = preferred.compactMap { name in
+                    catalog.first(where: { $0.name == name })?.slot
+                }.prefix(2).map { $0 }
+                if demoFX.isEmpty {
+                    demoFX = catalog.prefix(2).map(\.slot)
+                }
+                if let activeProfile = store.mixBook.active(device.uid) {
+                    store.editMix(device.uid, id: activeProfile.id) { mix in
+                        mix.outputGainDB = 0
+                        mix.outputMuted = false
+                        mix.bypass = false
+                        mix.manual = .midnightBloom
+                        mix.manualEnabled = true
+                        mix.eqAutoHeadroom = true
+                        mix.outputEffects = demoFX
+                    }
+                }
+                store.setVolume(for: "com.apple.Music", to: VolumeMapping.sliderToGain(0.80))
+                store.setGainMultiplier(for: "com.apple.Music", to: pow(10, 1.5 / 20))
+                store.setEQSettings(EQSettings(bandGains: [2, 1.5, 0, -1, 0, 0.5, 1, 1.5, 2, 1], isEnabled: true), for: "com.apple.Music")
+                store.setVolume(for: "com.apple.Safari", to: VolumeMapping.sliderToGain(0.65))
+                store.setVolume(for: "com.apple.QuickTimePlayerX", to: VolumeMapping.sliderToGain(0.50))
+
+                store.appSettings.popupShowAllOutputs = false
+                let demoMixer = MenuBarPopupView(audioEngine: engine, deviceVolumeMonitor: monitor,
+                    permission: displayPermission, accessibility: acc, mediaKeyStatus: status,
+                    popupVisibility: visibility, hudController: hud, mediaKeyMonitor: keys)
+                try await saveDemo(demoMixer, "mixer.png", store.appSettings.popupSize.dimensions.width, 456)
+
+                store.appSettings.popupShowAllOutputs = true
+                let demoAll = MenuBarPopupView(audioEngine: engine, deviceVolumeMonitor: monitor,
+                    permission: displayPermission, accessibility: acc, mediaKeyStatus: status,
+                    popupVisibility: visibility, hudController: hud, mediaKeyMonitor: keys)
+                try await saveDemo(demoAll, "all-outputs.png", store.appSettings.popupSize.dimensions.width, 520)
+                store.appSettings.popupShowAllOutputs = false
+
+                try await saveDemo(MixEditor(engine: engine), "parametric-eq.png", 940, 760)
+                try await saveDemo(MixEditor(engine: engine, effects: true), "fx-chain.png", 940, 760)
+            }
         }
         #expect(try AudioObjectID.readDefaultOutputDevice() == original)
     }
