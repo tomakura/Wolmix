@@ -138,7 +138,8 @@ struct MenuBarPopupView: View {
                 ScrollView {
                     mainContent(scrollProxy: proxy)
                 }
-                .scrollIndicators(.never)
+                .scrollIndicators(.automatic)
+                .scrollIndicatorsFlash(onAppear: true)
                 .frame(maxHeight: min(popupDimensions.maxContentHeight, max(180, (NSScreen.main?.visibleFrame.height ?? 900) - 230)))
                 .onChange(of: selectedRow) { _, newFocus in
                     guard let newFocus else { return }
@@ -762,14 +763,29 @@ struct MenuBarPopupView: View {
             let book = audioEngine.settingsManager.mixBook
             let editing = book.current
             let profile = editing.flatMap { book.selected[$0] }
-            let routed = audioEngine.getDeviceSelectionMode(for: app) == .multi
-                ? audioEngine.getSelectedDeviceUIDs(for: app).contains(editing ?? "")
-                : deviceUID == editing
+            let live = audioEngine.liveOutputUIDs(for: app)
+            let routed = live.contains(editing ?? "")
             let canEdit = {
                 let current = audioEngine.settingsManager.mixBook
                 return editing == current.current && editing.flatMap { current.selected[$0] } == profile
             }
-            if !routed { Text("別の出力に送信中").font(.caption).foregroundStyle(.secondary) }
+            if !routed {
+                HStack {
+                    Text(app.name).lineLimit(1)
+                    if let first = live.first {
+                        Text("この設定は現在の出力に反映されません")
+                        Spacer()
+                        Button {
+                            audioEngine.activateMix(first)
+                        } label: {
+                            Label(audioEngine.outputDevices.first { $0.uid == first }?.name ?? first,
+                                  systemImage: "pencil").lineLimit(1)
+                        }.help("送信先の設定を編集")
+                    } else {
+                        Text("出力待ち")
+                    }
+                }.font(.caption).foregroundStyle(.secondary)
+            }
             AppRow(
                 app: app,
                 volume: audioEngine.getVolume(for: app),
@@ -838,6 +854,7 @@ struct MenuBarPopupView: View {
                 onEQToggle: {
                     toggleEQ(for: displayableApp.id, scrollProxy: scrollProxy)
                 },
+                onOpenParametricEQ: { MixWindow.show(audioEngine, appKey: app.persistenceIdentifier) },
                 isFocused: hasKeyboardEngaged && selectedRow == .app(persistenceID: displayableApp.id)
             )
             .id(PopupKeyboardNavModel.RowID.app(persistenceID: displayableApp.id))
@@ -918,6 +935,7 @@ struct MenuBarPopupView: View {
             onEQToggle: {
                 toggleEQ(for: displayableApp.id, scrollProxy: scrollProxy)
             },
+            onOpenParametricEQ: { MixWindow.show(audioEngine, appKey: info.persistenceIdentifier) },
             isFocused: hasKeyboardEngaged && selectedRow == .app(persistenceID: displayableApp.id)
         )
         .id(PopupKeyboardNavModel.RowID.app(persistenceID: displayableApp.id))

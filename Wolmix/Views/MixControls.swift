@@ -8,8 +8,8 @@ private struct MixSelectors: View {
     var body: some View {
         HStack(alignment: .bottom, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("編集中の出力").font(.caption).foregroundStyle(.secondary)
-                Picker("編集中の出力", selection: Binding(get: { uid }, set: { engine.activateMix($0) })) {
+                Text("設定の編集先").font(.caption).foregroundStyle(.secondary)
+                Picker("設定の編集先", selection: Binding(get: { uid }, set: { engine.activateMix($0) })) {
                     ForEach(engine.outputDevices) { output in Text(output.name).tag(output.uid) }
                 }.labelsHidden().pickerStyle(.menu).frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -22,6 +22,7 @@ private struct MixSelectors: View {
                 }.labelsHidden().pickerStyle(.menu).frame(maxWidth: .infinity, alignment: .leading)
             }
         }.lineLimit(1).truncationMode(.middle)
+
     }
 }
 
@@ -47,19 +48,23 @@ struct MixControls: View {
                 Button("EQ / FX") { MixWindow.show(engine) }.keyboardShortcut("e", modifiers: .command)
                     .fixedSize()
             }.lineLimit(1).truncationMode(.middle)
+            if let current = engine.outputDevices.first(where: { $0.uid == engine.deviceVolumeMonitor.defaultDeviceUID }),
+               current.uid != uid {
+                Text("Macの既定出力：\(current.name)").font(.caption).lineLimit(1)
+            }
             let tier = engine.outputVolumeBackend(for: device.id)
             let software = tier == .software
             let volume = engine.deviceVolumeMonitor.volumes[device.id].map { VolumeMapping.sliderFraction(forSystemGain: $0, tier: tier) }
             let gain = binding(\.outputGainDB, Float.zero)
             HStack(spacing: 10) {
-                Label(software ? LocalizedStringKey("ソフトウェア音量") : LocalizedStringKey("機器音量"),
+                Label(software ? LocalizedStringKey("ソフトウェア音量") : LocalizedStringKey("デバイス音量"),
                       systemImage: "speaker.wave.2.fill").fixedSize()
                 VStack(spacing: 4) {
                     LiquidGlassSlider(value: Binding(get: { volume ?? 1 }, set: {
                         engine.deviceVolumeMonitor.setVolume(for: device.id,
                             to: VolumeMapping.systemGain(forSliderFraction: $0, tier: tier))
                     }))
-                    .accessibilityLabel(software ? Text("ソフトウェア音量") : Text("機器音量"))
+                    .accessibilityLabel(software ? Text("ソフトウェア音量") : Text("デバイス音量"))
                     .disabled(!software && volume == nil)
                     StereoMeter(source: isVisible ? MeterSource(uid: uid) {
                         engine.strip(uid: uid, appKey: nil)?.takePeaks() ?? .zero
@@ -67,20 +72,30 @@ struct MixControls: View {
                 }
                 Text(volume.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? "—")
                     .monospacedDigit().frame(width: 44, alignment: .trailing)
-                Toggle("ミュート", isOn: binding(\.outputMuted, false)).toggleStyle(.switch)
-            }.padding(.vertical, 5)
-            HStack(spacing: 6) {
-                GainControl(title: "出力ゲイン", value: gain, limits: -60...24)
-                    .accessibilityHint("プロファイルごとに保存される音量補正です。機器の音量は変わりません。")
-                Spacer()
                 if engine.deviceVolumeMonitor.defaultDeviceUID != uid {
                     Button("既定にする") { engine.setDefaultOutputDevice(device.id) }
                 } else {
                     Label("既定出力", systemImage: "checkmark").foregroundStyle(.secondary)
                 }
-                Spacer()
-                Toggle("全FX無効", isOn: binding(\.bypass, false)).toggleStyle(.switch)
             }.padding(.vertical, 3)
+            if engine.deviceVolumeMonitor.muteStates[device.id] == true {
+                HStack {
+                    Label("デバイス全体が消音中", systemImage: "speaker.slash.fill").foregroundStyle(.orange)
+                    Spacer()
+                    Button("デバイスの消音を解除") {
+                        engine.deviceVolumeMonitor.setMute(for: device.id, to: false)
+                        engine.refreshMixGraph()
+                    }
+                }
+            }
+            Divider()
+            HStack(spacing: 8) {
+                GainControl(title: "プロファイルのゲイン", value: gain, limits: -60...24)
+                    .help("プロファイルごとに保存される音量補正です。デバイスの音量は変わりません。")
+                Spacer()
+                Toggle("ミックス消音", isOn: binding(\.outputMuted, false))
+                ProcessingToggle(bypass: binding(\.bypass, false))
+            }.toggleStyle(.switch).padding(.vertical, 2)
             if let error = store.storageError ?? engine.graphError {
                 Text(error).foregroundStyle(.red).textSelection(.enabled)
             }
@@ -89,13 +104,19 @@ struct MixControls: View {
 }
 
 @MainActor
-private enum MixWindow {
+enum MixWindow {
+    @Observable final class Selection {
+        var key = ""
+        var effects = false
+    }
+    private static let selection = Selection()
     static var window: NSWindow?
-    static func show(_ engine: AudioEngine) {
+    static func show(_ engine: AudioEngine, appKey: String = "") {
+        selection.key = appKey
+        selection.effects = false
         if window == nil {
-            let panel = NSWindow(contentViewController: NSHostingController(rootView: MixEditor(engine: engine)))
+            let panel = NSWindow(contentViewController: NSHostingController(rootView: MixEditor(engine: engine, selection: selection)))
             panel.title = "Wolmix · EQ & FX"
-            panel.appearance = NSAppearance(named: .darkAqua)
             panel.isReleasedWhenClosed = false
             panel.setContentSize(NSSize(width: 940, height: 760))
             panel.center()
@@ -108,11 +129,28 @@ private enum MixWindow {
 
 struct MixEditor: View {
     let engine: AudioEngine
-    @State private var key = ""
-    @State var effects = false
+    @State private var selection: MixWindow.Selection
+
+    init(engine: AudioEngine, effects: Bool = false, selection: MixWindow.Selection? = nil) {
+        self.engine = engine
+        let initial = selection ?? MixWindow.Selection()
+        if selection == nil { initial.effects = effects }
+        _selection = State(initialValue: initial)
+    }
+
+    private var targets: [String: String] {
+        var names: [String: String] = [:]
+        for item in store.getPinnedAppInfo() { names[item.persistenceIdentifier] = item.displayName }
+        for app in engine.apps { names[app.persistenceIdentifier] = app.name }
+        if !selection.key.isEmpty && names[selection.key] == nil { names[selection.key] = selection.key }
+        return names
+    }
     private var store: SettingsManager { engine.settingsManager }
     var body: some View {
         let book = store.mixBook
+        let names = targets
+        let key = selection.key
+        let effects = selection.effects
         if let uid = book.current, let slot = book.active(uid) {
             let name = engine.outputDevices.first { $0.uid == uid }?.name ?? uid
             VStack(spacing: 0) {
@@ -120,32 +158,34 @@ struct MixEditor: View {
                     MixSelectors(engine: engine, uid: uid, slot: slot)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("処理対象").font(.caption).foregroundStyle(.secondary)
-                        Picker("処理対象", selection: $key) {
+                        Picker("処理対象", selection: $selection.key) {
                             Text("出力全体").tag("")
-                            ForEach(engine.apps) { app in
-                                Text(app.name).tag(app.persistenceIdentifier)
+                            ForEach(names.keys.sorted(), id: \.self) { id in
+                                Text(names[id] ?? id).tag(id)
                             }
                         }.labelsHidden()
                     }.frame(width: 170)
                     MixProfileControls(engine: engine, uid: uid, output: name, slot: slot).id(slot.id)
                     Divider().frame(height: 24)
-                    Picker("EQ / FX", selection: $effects) {
+                    Picker("EQ / FX", selection: $selection.effects) {
                         Text("EQ").tag(false)
                         Text("FX").tag(true)
                     }.pickerStyle(.segmented).labelsHidden().fixedSize()
                 }.padding(16)
                 Divider()
+                ProcessingStatus(engine: engine, uid: uid, slot: slot, key: key)
                 GeometryReader { space in
                     ScrollView {
                         StripEditor(engine: engine, uid: uid, id: slot.id, key: key, effects: effects,
                                     graphHeight: max(270, space.size.height - 198))
-                            .id("\(slot.id):\(key)")
+                            .id("\(uid):\(slot.id):\(key)")
                     }
 
                 }
             }.frame(minWidth: 840, minHeight: 560)
-            .background(Color(red: 0.105, green: 0.118, blue: 0.135))
-            .environment(\.colorScheme, .dark)
+            .background(Color(nsColor: .windowBackgroundColor))
+            .background(WindowAppearanceBridge(appearance: store.appSettings.appearance.nsAppearance))
+            .preferredColorScheme(store.appSettings.appearance.swiftUIColorScheme)
         }
     }
 }
@@ -188,7 +228,7 @@ private struct StripEditor: View {
         // Keep the comparison buffers alive across tab changes, but stop the FFT.
         ManualEQEditor(profile: manual, saved: key.isEmpty ? mix.manual : mix.appManual?[key],
                        processor: effects ? nil : engine.strip(uid: uid, appKey: key.isEmpty ? nil : key)?.manual,
-                       graphHeight: graphHeight)
+                       graphHeight: graphHeight, isActive: !effects)
             .frame(height: effects ? 0 : nil).clipped()
             .allowsHitTesting(!effects).accessibilityHidden(effects)
         if effects {
@@ -205,5 +245,65 @@ private struct StripEditor: View {
                 }
             })).padding(16)
         }
+    }
+}
+
+private struct ProcessingToggle: View {
+    @Binding var bypass: Bool
+    var body: some View {
+        Toggle("音声処理", isOn: Binding(get: { !bypass }, set: { bypass = !$0 }))
+            .help("この出力の全アプリと出力全体のEQ、自動補正、ラウドネス、FXを切り替えます。")
+    }
+}
+
+extension MixSnapshot {
+    func processingStages(appKey: String, normalize: Bool, compensate: Bool) -> [String] {
+        var stages: [String] = []
+        if !appKey.isEmpty {
+            if normalize { stages.append(String(localized: "音量均一化")) }
+            if let eq = curves[appKey], eq.isEnabled && eq.bandGains.contains(where: { $0 != 0 }) {
+                stages.append(String(localized: "10バンドEQ"))
+            }
+            if compensate { stages.append(String(localized: "ラウドネス補正")) }
+            if appManual?[appKey] != nil && disabledManualApps?.contains(appKey) != true {
+                stages.append(String(localized: "パラメトリックEQ"))
+            }
+            stages += (appEffects?[appKey] ?? []).filter { !$0.bypassed }.map(\.name)
+            stages.append(String(localized: "出力全体"))
+        }
+        if correction?.isEnabled == true { stages.append("AutoEQ") }
+        if manualEnabled && manual != nil { stages.append(String(localized: "出力EQ")) }
+        stages += (outputEffects ?? []).filter { !$0.bypassed }.map(\.name)
+        return stages
+    }
+}
+
+private struct ProcessingStatus: View {
+    let engine: AudioEngine
+    let uid: String
+    let slot: MixSlot
+    let key: String
+
+    var body: some View {
+        let store = engine.settingsManager
+        let mix = store.snapshot(for: uid)
+        let stages = mix.processingStages(appKey: key, normalize: store.appSettings.loudnessEqualizationEnabled,
+                                          compensate: store.appSettings.loudnessCompensationEnabled)
+        HStack {
+            ProcessingToggle(bypass: Binding(get: { mix.bypass == true }, set: { bypass in
+                store.editMix(uid, id: slot.id) { $0.bypass = bypass }
+                engine.refreshMixGraph()
+            })).toggleStyle(.switch).controlSize(.small)
+            Divider().frame(height: 14)
+            if mix.bypass == true {
+                Text("全アプリと出力全体の音声処理がオフです").foregroundStyle(.orange)
+            } else if stages.isEmpty {
+                Text("処理なし").foregroundStyle(.secondary)
+            } else {
+                let path = stages.joined(separator: "  →  ")
+                Text(path).lineLimit(2).help(path)
+            }
+            Spacer()
+        }.font(.callout).padding(.horizontal, 16).padding(.vertical, 6)
     }
 }

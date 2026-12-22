@@ -1057,6 +1057,14 @@ final class AudioEngine {
         }
     }
 
+    /// Match MixGraph's live destinations, including fallback and disconnected routes.
+    func liveOutputUIDs(for app: AudioApp) -> [String] {
+        guard let tap = taps[app.id] else { return [] }
+        return tap.currentDeviceUIDs.filter { uid in
+            !shouldSilence(app, on: [uid]) && deviceMonitor.device(for: uid) != nil
+        }
+    }
+
     func getDeviceUID(for app: AudioApp) -> String? {
         appDeviceRouting[app.id]
     }

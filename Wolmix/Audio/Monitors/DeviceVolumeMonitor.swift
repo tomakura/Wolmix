@@ -550,7 +550,7 @@ final class DeviceVolumeMonitor: DeviceVolumeProviding {
 
     // MARK: - Private Methods
 
-    private func refreshDefaultDevice() {
+    func refreshDefaultDevice() {
         do {
             let newDeviceID = try AudioDeviceID.readDefaultOutputDevice()
 

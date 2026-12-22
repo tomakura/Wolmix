@@ -13,6 +13,22 @@ struct MixControlsTests {
         override var hasPreciseScrollingDeltas: Bool { false }
     }
 
+    @Test func processingOrderAndDisabledStages() {
+        var mix = MixSnapshot()
+        mix.appManual = ["music": .manualDefault]
+        mix.manualEnabled = true
+        mix.manual = .manualDefault
+        mix.appEffects = ["music": [PluginSlot(format: "AU", identifier: "1", name: "Echo"),
+                                    PluginSlot(format: "AU", identifier: "2", name: "Delay", bypassed: true)]]
+        mix.outputEffects = [PluginSlot(format: "AU", identifier: "3", name: "Limiter")]
+        let output = mix.processingStages(appKey: "", normalize: true, compensate: true)
+        #expect(output.count == 2 && output.last == "Limiter")
+        let app = mix.processingStages(appKey: "music", normalize: false, compensate: false)
+        #expect(app.count == 5 && app[1] == "Echo" && app.suffix(2).elementsEqual(output))
+        mix.disabledManualApps = ["music"]
+        #expect(mix.processingStages(appKey: "music", normalize: false, compensate: false).first == "Echo")
+    }
+
     @Test func graphPointerEvents() throws {
         let surface = PlotInput.Surface(frame: NSRect(x: 0, y: 0, width: 540, height: 200))
         let window = NSWindow(contentRect: surface.bounds, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -129,15 +145,16 @@ struct MixControlsTests {
         let keys = MediaKeyMonitor(decoder: IOKitMediaKeyDecoder(), audioEngine: engine, settingsManager: store, accessibility: acc, hudController: hud, popupVisibility: visibility, mediaKeyStatus: status)
         let registry = ShortcutsRegistry(settings: store, popupController: MenuBarPopupController(), resolver: TargetAppResolver(ownBundleID: "jp.tomakura.Wolmix"), audioEngine: engine, hud: hud)
         let monitor = try #require(engine.deviceVolumeMonitor as? DeviceVolumeMonitor)
-        func capture<V: View>(_ view: V, _ name: String, _ w: CGFloat, _ h: CGFloat) async throws {
+        monitor.refreshDefaultDevice()
+        func capture<V: View>(_ view: V, _ name: String, _ w: CGFloat, _ h: CGFloat, light: Bool = false) async throws {
             let content = view.environment(\.locale, Locale(identifier: "ja"))
-                .environment(\.colorScheme, .dark)
+                .environment(\.colorScheme, light ? .light : .dark)
                 .frame(width: w, height: h, alignment: .top)
                 .background(Color(white: 0.13))
             let host = NSHostingView(rootView: content)
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: w, height: h),
                                   styleMask: .borderless, backing: .buffered, defer: false)
-            window.appearance = NSAppearance(named: .darkAqua)
+            window.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
             window.contentView = host
             host.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(160))
@@ -164,12 +181,12 @@ struct MixControlsTests {
                     let app = AudioApp(id: pid_t(i + 1), processObjectIDs: [], name: name,
                                        icon: DisplayableApp.loadIcon(bundleID: id), bundleID: id)
                     let gain = VolumeMapping.sliderToGain(level)
-                    AppRow(app: app, volume: gain, devices: outputs, selectedDeviceUID: device.uid,
+                    AppRow(app: app, volume: gain, devices: outputs, selectedDeviceUID: device.uid, defaultDeviceUID: device.uid,
                            meter: Self.testSignal(gain: gain, index: i),
                            onVolumeChange: { _ in }, onMuteChange: { _ in }, onDeviceSelected: { _ in })
                 }
             }.padding(12)
-            try await capture(rows, "meters", 510, 155)
+            try await capture(rows, "meters", 510, 162)
             let welcome = AudioRecordingPermission()
             welcome.status = .unknown
             try await capture(PermissionBannerView(permission: welcome).padding(), "permission", 510, 170)
@@ -177,7 +194,7 @@ struct MixControlsTests {
                 let popup = MenuBarPopupView(audioEngine: engine, deviceVolumeMonitor: monitor,
                     permission: displayPermission, accessibility: acc, mediaKeyStatus: status,
                     popupVisibility: visibility, hudController: hud, mediaKeyMonitor: keys, showDevices: devicesTab)
-                try await capture(popup, devicesTab ? "devices" : "popup", store.appSettings.popupSize.dimensions.width, 398)
+                try await capture(popup, devicesTab ? "devices" : "popup", store.appSettings.popupSize.dimensions.width, 412)
             }
             try await capture(GeneralTab(settings: store, onResetAll: {}), "settings", 720, 610)
             try await capture(ShortcutsTab(settings: store, accessibility: acc, mediaKeyStatus: status,
@@ -186,6 +203,7 @@ struct MixControlsTests {
             try await capture(AudioTab(settings: store, audioEngine: engine, deviceVolumeMonitor: monitor), "audio", 720, 790)
             try await capture(MixEditor(engine: engine, effects: true), "fx", 940, 760)
             try await capture(MixEditor(engine: engine), "eq", 940, 760)
+            try await capture(MixEditor(engine: engine), "light", 940, 760, light: true)
         }
         #expect(try AudioObjectID.readDefaultOutputDevice() == original)
     }
