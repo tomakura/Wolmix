@@ -103,6 +103,9 @@ final class SettingsManager {
     /// Set when switching to a brand-new output creates its initial profile by carrying
     /// over safe app volume and mute states from the previously active mix.
     private(set) var recentlyInitializedMixUID: String?
+    /// Tracks outputs initialized ahead of selection (e.g. via app routing) whose one-time
+    /// carry-over notice hasn't been shown yet.
+    private var unannouncedInitializedOutputs: Set<String> = []
 
     nonisolated struct Settings: Codable, Sendable {
         var schemaVersion = 1
@@ -903,6 +906,7 @@ final class SettingsManager {
         settings.userEQPresets.removeAll()
         settings.knownDeviceNames.removeAll()
         recentlyInitializedMixUID = nil
+        unannouncedInitializedOutputs.removeAll()
         editorSession.purgeAll()
 
         // Also unregister from launch at login
@@ -1014,7 +1018,11 @@ extension SettingsManager {
     /// volumes and mutes at that moment) so later edits on other outputs never bleed into it.
     func ensureMixExists(for uid: String) {
         guard settings.book.current != nil, !uid.isEmpty, settings.book.devices[uid]?.isEmpty != false else { return }
-        if settings.book.ensureOutput(uid, initial: initialMix(for: uid)) {
+        let seed = initialMix(for: uid)
+        if settings.book.ensureOutput(uid, initial: seed) {
+            if !seed.volumes.isEmpty || !seed.mutes.isEmpty {
+                unannouncedInitializedOutputs.insert(uid)
+            }
             scheduleSave()
         }
     }
@@ -1078,7 +1086,8 @@ extension SettingsManager {
         if !hadCurrent { live.correction = settings.deviceAutoEQ[uid] }
         let initial = initialMix(for: uid)
         guard let next = settings.book.switchTo(uid, id: id, live: live, initial: initial) else { return false }
-        if hadCurrent && isNewOutput && (!initial.volumes.isEmpty || !initial.mutes.isEmpty) {
+        let hadCarriedOver = !initial.volumes.isEmpty || !initial.mutes.isEmpty
+        if (hadCurrent && isNewOutput && hadCarriedOver) || unannouncedInitializedOutputs.remove(uid) != nil {
             recentlyInitializedMixUID = uid
         } else if recentlyInitializedMixUID != uid {
             recentlyInitializedMixUID = nil

@@ -173,19 +173,39 @@ struct DeviceVolumeChangeTests {
         hudView.scrollBinding.wrappedValue = hudView.scrollBinding.wrappedValue - 0.025
         #expect(abs(hud.hudState.sliderFraction - 0.175) < 1e-5)
 
-        // 20 consecutive +2.5% scrolls from 50% must reach 100%.
+        // 20 consecutive +2.5% scrolls from 50% must reach 100% through a SINGLE ScrollWheelBindingBox
+        // (hover stays active while SwiftUI re-renders update box.binding on every write).
         hud.show(sliderFraction: 0.5, mute: false, deviceName: "Speakers")
-        for _ in 0..<20 {
-            let current = TahoeStyleHUD(
+        func makeHUDScrollBinding() -> Binding<Double> {
+            TahoeStyleHUD(
                 sliderFraction: hud.hudState.sliderFraction,
                 mute: hud.hudState.mute,
                 deviceName: hud.hudState.deviceName,
                 onSliderChange: { hud.applyInteractiveSliderChange($0) }
-            )
-            current.scrollBinding.wrappedValue = min(1.0, current.scrollBinding.wrappedValue + 0.025)
+            ).scrollBinding
+        }
+        let box = ScrollWheelBindingBox(binding: makeHUDScrollBinding(), range: 0.0...1.0, sensitivity: 1.0 / 200.0)
+        for _ in 0..<20 {
+            box.binding = makeHUDScrollBinding()
+            box.handle(deltaY: 5.0, hasPreciseDeltas: true, isDirectionInverted: false, isMomentumTail: false)
         }
         #expect(abs(hud.hudState.sliderFraction - 1.0) < 1e-5)
         #expect(abs((written.last ?? 0) - 1.0) < 1e-5)
+
+        // Hover starts at 80%, user drags down to 20%, then scrolls 1 tick down while staying hovered:
+        // must move to 17.5% (NEVER jump back to 77.5%).
+        hud.show(sliderFraction: 0.8, mute: false, deviceName: "Speakers")
+        box.binding = makeHUDScrollBinding()
+        hud.applyInteractiveSliderChange(0.2)
+        box.binding = makeHUDScrollBinding()
+        box.handle(deltaY: -5.0, hasPreciseDeltas: true, isDirectionInverted: false, isMomentumTail: false)
+        #expect(abs(hud.hudState.sliderFraction - 0.175) < 1e-5)
+
+        // Zero-delta and momentum-tail events must not invoke the writer at all.
+        let writesBefore = written.count
+        box.handle(deltaY: 0, hasPreciseDeltas: true, isDirectionInverted: false, isMomentumTail: false)
+        box.handle(deltaY: 10, hasPreciseDeltas: true, isDirectionInverted: false, isMomentumTail: true)
+        #expect(written.count == writesBefore)
     }
 
     @Test("Software volume unmute at 0% with no prior saved volume stays at 0%")

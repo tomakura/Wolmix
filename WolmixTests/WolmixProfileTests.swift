@@ -120,6 +120,13 @@ struct WolmixProfileTests {
         #expect(store.getVolume(for: "music") == 0.25)
         #expect(store.getBoost(for: "music") == .x3)
         #expect(store.liveMix.outputGainDB == -9)
+
+        // Selecting "dac" (which was initialized earlier via setDeviceRouting) still shows the one-time carry-over notice.
+        #expect(store.selectMix("dac"))
+        #expect(store.recentlyInitializedMixUID == "dac")
+        #expect(store.selectMix("speaker"))
+        #expect(store.selectMix("dac"))
+        #expect(store.recentlyInitializedMixUID == nil)
     }
 
     @Test func inactiveAppUsesConfiguredDefaultNewAppVolume() {

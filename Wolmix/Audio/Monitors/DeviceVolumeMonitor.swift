@@ -445,6 +445,12 @@ final class DeviceVolumeMonitor: DeviceVolumeProviding {
                     ddcController.unmute(for: deviceID)
                 }
                 muteStates[deviceID] = muted
+                if let ddcVolume = ddcController.getVolume(for: deviceID) {
+                    let scalar = Float(ddcVolume) / 100.0
+                    volumes[deviceID] = scalar
+                    onVolumeChanged?(deviceID, scalar)
+                }
+                onMuteChanged?(deviceID, muted)
             } else {
                 logger.warning("Failed to set DDC mute on device \(deviceID)")
             }
