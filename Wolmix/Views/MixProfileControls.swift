@@ -27,6 +27,16 @@ struct MixProfileControls: View {
         let replacement = book.devices[uid]?.first { $0.id != slot.id }
         Menu {
                 Button("新規") { label = ""; action = .create }
+                Menu("プリセットから作成") {
+                    ForEach(AutoEQProfile.ManualPreset.all.filter { $0.id != "flat" }) { preset in
+                        Button(preset.displayName) {
+                            var mix = MixSnapshot()
+                            mix.manual = preset.profile
+                            mix.manualEnabled = true
+                            prepare(MixArchive(name: preset.displayName, mix: mix))
+                        }
+                    }
+                }
                 Button("複製") { label = slot.name; action = .duplicate }
                 Button("改名") { label = slot.name; action = .rename }
                 Divider()

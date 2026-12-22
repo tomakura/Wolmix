@@ -185,4 +185,16 @@ struct UXImprovementsTests {
         #expect(popUp.selectedItem?.title == "Low Shelf")
         #expect(popUp.selectedItem?.image != nil)
     }
+
+    @Test func builtInMidnightBloomParametricPreset() {
+        let preset = AutoEQProfile.ManualPreset.all.first { $0.id == "midnight-bloom" }
+        #expect(preset != nil)
+        #expect(preset?.name == "Midnight Bloom")
+        #expect(preset?.profile.preampDB == 0)
+        #expect(preset?.profile.filters.count == 6)
+        #expect(preset?.profile.filters.first == AutoEQFilter(type: .peaking, frequency: 75, gainDB: 5.5, q: 1.05))
+        #expect(preset?.profile.filters.last == AutoEQFilter(type: .highShelf, frequency: 9000, gainDB: 2.5, q: 0.71))
+        #expect(preset?.matches(AutoEQProfile.midnightBloom) == true)
+        #expect(preset?.matches(AutoEQProfile.manualDefault) == false)
+    }
 }

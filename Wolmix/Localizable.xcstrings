@@ -9584,6 +9584,38 @@
           }
         }
       }
+    },
+    "プリセットから作成": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New from Preset"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プリセットから作成"
+          }
+        }
+      }
+    },
+    "内蔵パラメトリックEQプリセットを適用します": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply a built-in Parametric EQ preset"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内蔵パラメトリックEQプリセットを適用します"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

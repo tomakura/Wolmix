@@ -48,6 +48,31 @@ struct ManualEQEditor: View {
                     }
                 ), limits: -24...24).disabled(profile == nil)
 
+                Divider().frame(height: 22)
+
+                Menu {
+                    ForEach(AutoEQProfile.ManualPreset.all) { preset in
+                        Button {
+                            applyPreset(preset)
+                        } label: {
+                            if matchedPreset == preset {
+                                Text(verbatim: "✓ ") + presetText(preset)
+                            } else {
+                                presetText(preset)
+                            }
+                        }
+                    }
+                } label: {
+                    if let matched = matchedPreset {
+                        presetText(matched)
+                    } else {
+                        Text("プリセット")
+                    }
+                }
+                .menuStyle(.button)
+                .fixedSize()
+                .help("内蔵パラメトリックEQプリセットを適用します")
+
                 Spacer()
 
                 // Anti-clipping auto headroom toggle + live attenuation readout
@@ -226,6 +251,36 @@ struct ManualEQEditor: View {
             Button("追加", action: append)
             Button("キャンセル", role: .cancel) {}
         } message: { Text("バンドを追加すると音が途切れる可能性があります。") }
+    }
+
+    private var matchedPreset: AutoEQProfile.ManualPreset? {
+        guard let current = profile else { return nil }
+        return AutoEQProfile.ManualPreset.all.first(where: { $0.matches(current) })
+    }
+
+    private func presetText(_ preset: AutoEQProfile.ManualPreset) -> Text {
+        preset.isLocalizedKey ? Text(LocalizedStringKey(preset.name)) : Text(verbatim: preset.name)
+    }
+
+    private func applyPreset(_ preset: AutoEQProfile.ManualPreset) {
+        NSApp.keyWindow?.makeFirstResponder(nil)
+        if let current = profile {
+            guard !preset.matches(current) else { return }
+            let before = current
+            var next = current
+            next.preampDB = preset.profile.preampDB
+            next.filters = preset.profile.filters
+            history.record(before, replacing: next)
+            lastDiscreteEditTag = ""
+            selection = 0
+            profile = next
+        } else {
+            var next = AutoEQProfile.manualDefault
+            next.preampDB = preset.profile.preampDB
+            next.filters = preset.profile.filters
+            selection = 0
+            profile = next
+        }
     }
 
     private func controlTint(_ index: Int) -> Color {

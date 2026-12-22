@@ -1,4 +1,5 @@
 // Wolmix/Models/AutoEQProfile.swift
+import Foundation
 
 /// A single biquad filter in an AutoEQ correction profile.
 nonisolated struct AutoEQFilter: Codable, Equatable {
@@ -28,6 +29,42 @@ nonisolated struct AutoEQProfile: Codable, Equatable, Identifiable {
     static let manualDefault = AutoEQProfile(
         id: "manual", name: "Manual EQ", source: .imported, preampDB: 0, filters: []
     )
+
+    static let midnightBloom = AutoEQProfile(
+        id: "manual",
+        name: "Midnight Bloom",
+        source: .bundled,
+        preampDB: 0,
+        filters: [
+            AutoEQFilter(type: .peaking, frequency: 75, gainDB: 5.5, q: 1.05),
+            AutoEQFilter(type: .peaking, frequency: 130, gainDB: 4.5, q: 1.0),
+            AutoEQFilter(type: .peaking, frequency: 300, gainDB: -1.5, q: 1.2),
+            AutoEQFilter(type: .peaking, frequency: 850, gainDB: 0.8, q: 1.0),
+            AutoEQFilter(type: .peaking, frequency: 3200, gainDB: 1.2, q: 1.1),
+            AutoEQFilter(type: .highShelf, frequency: 9000, gainDB: 2.5, q: 0.71)
+        ]
+    )
+
+    struct ManualPreset: Identifiable, Equatable {
+        let id: String
+        let name: String
+        let isLocalizedKey: Bool
+        let profile: AutoEQProfile
+
+        var displayName: String {
+            isLocalizedKey ? String(localized: String.LocalizationValue(name)) : name
+        }
+
+        func matches(_ candidate: AutoEQProfile) -> Bool {
+            abs(candidate.preampDB - profile.preampDB) < 0.01
+                && candidate.filters == profile.filters
+        }
+
+        static let all: [ManualPreset] = [
+            ManualPreset(id: "flat", name: "フラット", isLocalizedKey: true, profile: .manualDefault),
+            ManualPreset(id: "midnight-bloom", name: "Midnight Bloom", isLocalizedKey: false, profile: .midnightBloom)
+        ]
+    }
 
     static let maxFilters = 10
 
