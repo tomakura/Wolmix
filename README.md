@@ -88,7 +88,7 @@ bash Tools/release.sh
 bash Tools/source-archive.sh
 ```
 
-仕様と検証記録は [Docs/Wolmix-Spec.md](Docs/Wolmix-Spec.md) および [Docs/Acceptance.md](Docs/Acceptance.md) を参照。
+仕様は [Docs/Wolmix-Spec.md](Docs/Wolmix-Spec.md) を参照。
 
 ## ライセンス・クレジット
 
